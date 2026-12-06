@@ -19,18 +19,55 @@
     - `number`: booleano opzionale (default `false`), aggiunge un numero casuale (`0`–`99`) in coda a una parola casuale mantenendo invariato il numero di parole separate da `separator`
   - **Risposta:** `{"password": "treno-nuvola-lampada-fiume"}`
   - **Errori di validazione (`400 Bad Request`):** `{"error": "..."}` (es. `mode` non valido, `wordCount` fuori range `2..20`, `separator` oltre `3` caratteri, `length > 256`)
+- **Salvataggio Password (SQLite locale):**
+  - **Database locale:** file SQLite in `backend/data/passwords.db` (cartella e file creati automaticamente all'avvio del backend; esclusi da Git tramite `.gitignore`).
+  - **Schema tabella `saved_passwords`:**
+    - `id INTEGER PRIMARY KEY AUTOINCREMENT`
+    - `service_name TEXT NOT NULL`
+    - `username TEXT NOT NULL`
+    - `password TEXT NOT NULL`
+    - `created_at TEXT NOT NULL` (ISO 8601 UTC, es. `"2026-12-06T11:00:00Z"`)
+  - **`GET http://localhost:5000/saved-passwords`:**
+    - **Risposta (`200 OK`):** array JSON di tutti i servizi salvati ordinati dal più recente (`id DESC`):
+      `[{"id": 1, "serviceName": "GitHub", "username": "mario.rossi", "password": "...", "createdAt": "2026-12-06T11:00:00Z"}]`
+  - **`GET http://localhost:5000/saved-passwords/{id}`:**
+    - **Risposta (`200 OK`):** dettaglio completo del singolo servizio salvato `{"id": 1, "serviceName": "GitHub", "username": "mario.rossi", "password": "...", "createdAt": "2026-12-06T11:00:00Z"}`, oppure `404 Not Found` (`{"error": "..."}`) se l'`id` non esiste.
+  - **`POST http://localhost:5000/saved-passwords`:**
+    - **Richiesta:** `{"serviceName": "GitHub", "username": "mario.rossi", "password": "..."}`
+    - **Validazione (`400 Bad Request` -> `{"error": "..."}`):**
+      - `serviceName`: obbligatorio (non vuoto dopo trim), massimo `100` caratteri
+      - `username`: obbligatorio (non vuoto dopo trim), massimo `150` caratteri
+      - `password`: obbligatorio (non vuoto dopo trim), massimo `256` caratteri
+    - **Risposta (`201 Created`):** oggetto salvato `{"id": 1, "serviceName": "...", "username": "...", "password": "...", "createdAt": "..."}`
+  - **`DELETE http://localhost:5000/saved-passwords/{id}`:**
+    - **Risposta:** `204 No Content` se eliminato, `404 Not Found` (`{"error": "..."}`) se l'`id` non esiste.
 - **CORS:** Deve essere abilitato sul backend per accettare richieste dal frontend.
 
 ## Etichette UI (per Frontend e Test)
-- Checkbox numeri: `"Includi Numeri"`
-- Checkbox simboli: `"Includi Simboli"`
-- Campo lunghezza: `"Lunghezza"`
-- Pulsante invio: `"Genera Password"`
-- Modalità Passphrase:
-  - Selettore modalità: `"Password"` / `"Passphrase"`
-  - Campo numero parole: `"Numero di Parole"`
-  - Campo/selettore separatore: `"Separatore"`
-  - Checkbox maiuscole: `"Iniziali Maiuscole"`
+- Navigazione tra schermate:
+  - Schermata principale generatore: `"Generatore"`
+  - Schermata dedicata ai servizi salvati: `"Servizi Salvati"`
+- Schermata `"Generatore"`:
+  - Checkbox numeri: `"Includi Numeri"`
+  - Checkbox simboli: `"Includi Simboli"`
+  - Campo lunghezza: `"Lunghezza"`
+  - Pulsante invio: `"Genera Password"`
+  - Modalità Passphrase:
+    - Selettore modalità: `"Password"` / `"Passphrase"`
+    - Campo numero parole: `"Numero di Parole"`
+    - Campo/selettore separatore: `"Separatore"`
+    - Checkbox maiuscole: `"Iniziali Maiuscole"`
+  - Salvataggio della password generata:
+    - Campo servizio: `"Nome Servizio"`
+    - Campo username: `"Username"`
+    - Pulsante salvataggio: `"Salva Password"`
+    - Messaggio conferma salvataggio: `"Password salvata"`
+    - Messaggio errore validazione UI: `"Inserisci nome servizio e username"`
+- Schermata `"Servizi Salvati"` (elenco e dettaglio dei servizi salvati):
+  - Titolo schermata: `"Servizi Salvati"`
+  - Carica l'elenco tramite `GET /saved-passwords` e mostra ogni servizio salvato; cliccando su un servizio (o aprendone il dettaglio tramite `GET /saved-passwords/{id}`) mostra tutte le informazioni contenute: `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`
+  - Stato elenco vuoto: `"Nessun servizio salvato"`
+  - Azioni sul singolo servizio: `"Mostra password"` / `"Nascondi password"` (password mascherata di default), `"Copia"`, `"Elimina"`
 
 ## Convenzioni di Codice e Lingua
 - **Codice in Inglese:** Scrivi tutti i nomi di file, classi, metodi, variabili, proprietà e commenti nel codice rigorosamente in **inglese** (es. `generatePassword`, `includeNumbers`, `length`).
@@ -38,5 +75,6 @@
 
 ## Ambiente e Strumenti
 - **Flutter:** Per ogni comando Flutter nell'ambiente va usato il prefisso `fvm` (es. `fvm flutter`, `fvm flutter create`, `fvm flutter run`, `fvm flutter pub get`).
+- **Database SQLite & MCP:** Il backend utilizza `Microsoft.Data.Sqlite` sul file locale `backend/data/passwords.db`. Il plugin MCP `.agents/plugins/sqlite-db/` espone il server MCP `sqlite-db` per ispezionare e interrogare lo stesso database direttamente dall'agente.
 
 

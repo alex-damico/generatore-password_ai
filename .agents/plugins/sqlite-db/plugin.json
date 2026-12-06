@@ -1,0 +1,5 @@
+{
+  "name": "sqlite-db",
+  "version": "1.0.0",
+  "description": "Local SQLite MCP server to inspect and query backend/data/passwords.db"
+}

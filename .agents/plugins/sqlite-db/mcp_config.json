@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "sqlite-db": {
+      "command": "node",
+      "args": [
+        "--no-warnings",
+        "--input-type=module",
+        "-e",
+        "import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url'; const f = [process.env.PLUGIN_ROOT && path.join(process.env.PLUGIN_ROOT, 'server.mjs'), './server.mjs', '.agents/plugins/sqlite-db/server.mjs'].find(p => p && fs.existsSync(p)); if (!f) throw new Error('sqlite-db server.mjs not found'); await import(pathToFileURL(path.resolve(f)).href);"
+      ]
+    }
+  }
+}

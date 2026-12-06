@@ -74,3 +74,14 @@ pnpm-debug.log*
 **/cypress/videos/
 **/cypress/screenshots/
 **/cypress/downloads/
+
+# ==========================================
+# SQLite Local Databases
+# ==========================================
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+backend/data/
+
