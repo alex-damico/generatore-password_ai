@@ -11,6 +11,12 @@ builder.WebHost.UseUrls(urls);
 // Add OpenAPI services
 builder.Services.AddOpenApi();
 
+// Resolve SQLite database path (backend/data/passwords.db) and register repository
+string databasePath = ResolveDatabasePath(builder.Configuration, builder.Environment.ContentRootPath);
+var savedPasswordRepository = new SavedPasswordRepository(databasePath);
+savedPasswordRepository.InitializeDatabase();
+builder.Services.AddSingleton(savedPasswordRepository);
+
 // Enable CORS to allow requests from the frontend
 builder.Services.AddCors(options =>
 {
@@ -99,4 +105,119 @@ app.MapPost("/genera-password", (GeneratePasswordRequest? request) =>
 .Produces<GeneratePasswordResponse>(StatusCodes.Status200OK)
 .Produces(StatusCodes.Status400BadRequest);
 
+app.MapGet("/saved-passwords", async (SavedPasswordRepository repository, CancellationToken cancellationToken) =>
+{
+    var items = await repository.GetAllAsync(cancellationToken);
+    return Results.Ok(items);
+})
+.WithName("GetSavedPasswords")
+.WithSummary("List all saved passwords ordered from most recent to oldest")
+.Produces<IReadOnlyList<SavedPasswordResponse>>(StatusCodes.Status200OK);
+
+app.MapGet("/saved-passwords/{id:long}", async (long id, SavedPasswordRepository repository, CancellationToken cancellationToken) =>
+{
+    var item = await repository.GetByIdAsync(id, cancellationToken);
+    if (item is null)
+    {
+        return Results.NotFound(new ErrorResponse($"Saved password with id {id} was not found."));
+    }
+
+    return Results.Ok(item);
+})
+.WithName("GetSavedPasswordById")
+.WithSummary("Retrieve details of a single saved password by id")
+.Produces<SavedPasswordResponse>(StatusCodes.Status200OK)
+.Produces<ErrorResponse>(StatusCodes.Status404NotFound);
+
+app.MapPost("/saved-passwords", async (
+    CreateSavedPasswordRequest? request,
+    SavedPasswordRepository repository,
+    CancellationToken cancellationToken) =>
+{
+    if (request is null)
+    {
+        return Results.BadRequest(new ErrorResponse("Request body is required."));
+    }
+
+    string serviceName = request.ServiceName?.Trim() ?? string.Empty;
+    if (string.IsNullOrEmpty(serviceName))
+    {
+        return Results.BadRequest(new ErrorResponse("Service name is required."));
+    }
+
+    if (serviceName.Length > SavedPasswordRepository.MaxServiceNameLength)
+    {
+        return Results.BadRequest(new ErrorResponse(
+            $"Service name must not exceed {SavedPasswordRepository.MaxServiceNameLength} characters."));
+    }
+
+    string username = request.Username?.Trim() ?? string.Empty;
+    if (string.IsNullOrEmpty(username))
+    {
+        return Results.BadRequest(new ErrorResponse("Username is required."));
+    }
+
+    if (username.Length > SavedPasswordRepository.MaxUsernameLength)
+    {
+        return Results.BadRequest(new ErrorResponse(
+            $"Username must not exceed {SavedPasswordRepository.MaxUsernameLength} characters."));
+    }
+
+    string? password = request.Password;
+    if (string.IsNullOrWhiteSpace(password))
+    {
+        return Results.BadRequest(new ErrorResponse("Password is required."));
+    }
+
+    if (password.Length > SavedPasswordRepository.MaxPasswordLength)
+    {
+        return Results.BadRequest(new ErrorResponse(
+            $"Password must not exceed {SavedPasswordRepository.MaxPasswordLength} characters."));
+    }
+
+    var created = await repository.CreateAsync(serviceName, username, password, cancellationToken);
+    return Results.Created($"/saved-passwords/{created.Id}", created);
+})
+.WithName("CreateSavedPassword")
+.WithSummary("Save a generated password for a service and username")
+.Produces<SavedPasswordResponse>(StatusCodes.Status201Created)
+.Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
+
+app.MapDelete("/saved-passwords/{id:long}", async (long id, SavedPasswordRepository repository, CancellationToken cancellationToken) =>
+{
+    bool deleted = await repository.DeleteAsync(id, cancellationToken);
+    if (!deleted)
+    {
+        return Results.NotFound(new ErrorResponse($"Saved password with id {id} was not found."));
+    }
+
+    return Results.NoContent();
+})
+.WithName("DeleteSavedPassword")
+.WithSummary("Delete a saved password by id")
+.Produces(StatusCodes.Status204NoContent)
+.Produces<ErrorResponse>(StatusCodes.Status404NotFound);
+
 app.Run();
+
+static string ResolveDatabasePath(IConfiguration configuration, string contentRootPath)
+{
+    string? configuredPath = configuration["Database:Path"];
+    if (!string.IsNullOrWhiteSpace(configuredPath))
+    {
+        return Path.GetFullPath(configuredPath);
+    }
+
+    if (File.Exists(Path.Combine(contentRootPath, "backend.csproj")))
+    {
+        return Path.Combine(contentRootPath, "data", "passwords.db");
+    }
+
+    string nestedBackendPath = Path.Combine(contentRootPath, "backend");
+    if (File.Exists(Path.Combine(nestedBackendPath, "backend.csproj")))
+    {
+        return Path.Combine(nestedBackendPath, "data", "passwords.db");
+    }
+
+    return Path.Combine(contentRootPath, "data", "passwords.db");
+}
