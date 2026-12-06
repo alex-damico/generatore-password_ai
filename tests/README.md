@@ -8,6 +8,7 @@ This directory contains the End-to-End (E2E) test suite for the **Password Gener
 
 All code and tests are written in **English**, while end-user UI labels and strings strictly follow the **Italian** specifications defined in `AGENTS.md`:
 
+- **Navigation:** `"Generatore"`, `"Servizi Salvati"`
 - **Mode Selector:** `"Password"` / `"Passphrase"`
 - **Checkbox Numbers:** `"Includi Numeri"`
 - **Checkbox Symbols:** `"Includi Simboli"`
@@ -18,11 +19,25 @@ All code and tests are written in **English**, while end-user UI labels and stri
 - **Button Generate Password:** `"Genera Password"`
 - **Button Copy Password:** `"Copia password"`
 - **SnackBar Confirmation:** `"Password copiata negli appunti!"`
+- **Save Password Form:** `"Nome Servizio"`, `"Username"`, `"Salva Password"`, `"Password salvata"`, `"Inserisci nome servizio e username"`
+- **Saved Services Screen:** `"Servizi Salvati"`, `"Nessun servizio salvato"`, `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`, `"Mostra password"`, `"Nascondi password"`, `"Copia"`, `"Elimina"`
 
 ### Flutter Web Semantics & Accessibility
 Flutter Web compiles UI onto a CanvasKit / WebGL canvas. In order for browser automation tools like Cypress to find and interact with form fields, buttons, and text, Flutter exposes an accessibility semantics tree in the DOM. 
 
-A dedicated Cypress custom command (`cy.enableFlutterAccessibility()`) activates this mode at the beginning of tests by clicking `flt-semantics-placeholder`, ensuring that semantic elements (`role="button"`, `role="checkbox"`, and labeled inputs such as `"Lunghezza"`, `"Numero di Parole"`, and `"Separatore"`) are ready in the DOM.
+A dedicated Cypress custom command (`cy.enableFlutterAccessibility()`) activates this mode at the beginning of tests by clicking `flt-semantics-placeholder`, ensuring that semantic elements (`role="button"`, `role="checkbox"`, and labeled inputs such as `"Lunghezza"`, `"Numero di Parole"`, `"Separatore"`, `"Nome Servizio"`, and `"Username"`) are ready in the DOM.
+
+### SQLite Database Verification via MCP (`sqlite-db`)
+To verify that data saved or deleted through the Flutter Web UI is persisted accurately in SQLite (`backend/data/passwords.db`), Cypress Node tasks in `cypress.config.js` communicate directly with the project's local MCP server (`.agents/plugins/sqlite-db/server.mjs`) via JSON-RPC 2.0 over stdio (`cypress/support/sqliteMcpClient.js`).
+
+Exposed Cypress commands backed by MCP tasks:
+- `cy.mcpListTools()` — verifies the MCP handshake and exposed tools
+- `cy.mcpListTables()` — invokes `list_tables`
+- `cy.mcpDescribeTable(tableName)` — invokes `describe_table`
+- `cy.mcpReadQuery(query)` — invokes `read_query`
+- `cy.mcpWriteQuery(query)` — invokes `write_query`
+
+Before running `saved-passwords.cy.js`, any pre-existing records in `saved_passwords` are snapshotted via MCP and restored in the `after` hook so local user data is preserved.
 
 ---
 
@@ -33,11 +48,13 @@ tests/
 ├── cypress/
 │   ├── e2e/
 │   │   ├── password-generator.cy.js    # Password mode E2E tests
-│   │   └── passphrase-generator.cy.js  # Passphrase mode & mode-switching E2E tests
+│   │   ├── passphrase-generator.cy.js  # Passphrase mode & mode-switching E2E tests
+│   │   └── saved-passwords.cy.js       # Save Password, Saved Services UI & SQLite MCP E2E tests
 │   └── support/
-│       ├── commands.js                 # Custom Cypress commands for Flutter Web
+│       ├── commands.js                 # Custom Cypress commands for Flutter Web & MCP
+│       ├── sqliteMcpClient.js          # JSON-RPC 2.0 stdio client for the sqlite-db MCP server
 │       └── e2e.js                      # Global configuration and hooks
-├── cypress.config.js                   # Cypress configuration (baseUrl: http://localhost:3000)
+├── cypress.config.js                   # Cypress configuration & MCP Node tasks
 ├── package.json                        # Dependencies and test runner scripts
 └── README.md                           # Documentation
 ```
@@ -81,6 +98,24 @@ tests/
    - Verifies UI error banners for `"Numero di Parole"` `< 2` (`1`), `> 20` (`21`), and `"Separatore"` longer than 3 characters (`"----"`), plus error clearing on valid generation.
 8. **Mode Switching & Independent State Preservation:**
    - Verifies switching between `"Passphrase"` and `"Password"` clears validation errors, keeps mode-specific inputs and `"Includi Numeri"` checkbox states independent, and updates the displayed result on screen.
+
+### Saved Passwords & SQLite MCP Verification (`saved-passwords.cy.js`)
+1. **MCP Server Handshake, Schema & Empty State:**
+   - Verifies the `sqlite-db` MCP server exposes `list_tables`, `describe_table`, `read_query`, and `write_query`, confirms `saved_passwords` matches the `AGENTS.md` schema, and validates `"Nessun servizio salvato"` in `"Servizi Salvati"` when the table is empty.
+2. **UI Save Validation & Zero Spurious DB Writes:**
+   - Tests missing `"Nome Servizio"`, missing `"Username"`, both empty (`"Inserisci nome servizio e username"`), and saving before generating a password (`"Genera prima una password da salvare."`), confirming via MCP `read_query` that no rows are written.
+3. **Save Generated Password + MCP Persistence Check:**
+   - Generates a Password, fills `"Nome Servizio"` and `"Username"` (with outer whitespace to verify trimming), clicks `"Salva Password"`, asserts `"Password salvata"`, cleared inputs, `201 Created`, and exact SQLite row verification (`id`, `service_name`, `username`, `password`, ISO 8601 UTC `created_at`) via MCP.
+4. **Save Generated Passphrase + MCP Persistence Check:**
+   - Generates a customized Italian Passphrase, saves it via UI, and verifies the exact passphrase row in SQLite via MCP.
+5. **List Ordering (`id DESC`), Detail View, Reveal/Hide, Copy & Collapse:**
+   - Saves two services, navigates to `"Servizi Salvati"`, verifies `GET /saved-passwords` reverse-chronological ordering matches MCP `read_query`, opens detail (`GET /saved-passwords/{id}`), validates `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`, default masked password (`"••••••••••••"`), `"Mostra password"` / `"Nascondi password"` toggle, `"Copia"` clipboard copy + SnackBar, collapse, and navigation back to `"Generatore"`.
+6. **Delete Services & MCP Removal Verification:**
+   - Deletes services via `"Elimina"` (`DELETE /saved-passwords/{id}` -> `204 No Content`), verifies `"Servizio eliminato."`, removal from SQLite via MCP `read_query`, and transition back to `"Nessun servizio salvato"` when the last item is deleted.
+7. **Persistence Across Full Page Reload:**
+   - Reloads the Flutter Web application, navigates to `"Servizi Salvati"`, reveals the saved password, and confirms consistency with SQLite via MCP.
+8. **Backend Validation Error (`400 Bad Request`):**
+   - Attempts to save a `serviceName` exceeding 100 characters, asserts the backend error banner is shown in UI, and verifies via MCP that nothing was written to SQLite.
 
 ---
 

@@ -155,20 +155,169 @@ Cypress.Commands.add('assertDisplayedPassword', (expectedText) => {
 });
 
 /**
+ * Clicks a Flutter Web semantic button matching the exact Italian label.
+ * @param {string} label - e.g. "Generatore", "Servizi Salvati", "Salva Password", "Copia", "Elimina"
+ */
+Cypress.Commands.add('clickButtonByExactLabel', (label) => {
+  cy.get('flt-semantics[role="button"]', { timeout: 10000 })
+    .filter((_, el) => {
+      const text = (el.textContent || '').trim();
+      const ariaLabel = (el.getAttribute('aria-label') || '').trim();
+      return text === label || ariaLabel === label;
+    })
+    .first()
+    .should('exist')
+    .click({ force: true });
+});
+
+/**
+ * Navigates between top-level application destinations ("Generatore" or "Servizi Salvati").
+ * @param {'Generatore'|'Servizi Salvati'} destinationLabel
+ */
+Cypress.Commands.add('navigateTo', (destinationLabel) => {
+  cy.clickButtonByExactLabel(destinationLabel);
+});
+
+/**
+ * Sets the service name input field ("Nome Servizio").
+ * @param {string} serviceName
+ */
+Cypress.Commands.add('setServiceName', (serviceName) => {
+  cy.setInputField('Nome Servizio', serviceName);
+});
+
+/**
+ * Sets the username input field ("Username").
+ * @param {string} username
+ */
+Cypress.Commands.add('setUsername', (username) => {
+  cy.setInputField('Username', username);
+});
+
+/**
+ * Clicks the "Salva Password" button.
+ */
+Cypress.Commands.add('clickSavePassword', () => {
+  cy.clickButtonByExactLabel('Salva Password');
+});
+
+/**
+ * Clicks a saved service summary row in the "Servizi Salvati" screen to expand or collapse its detail.
+ * Handles both standalone tappable Flutter semantics nodes (2+ saved items) and the single-item
+ * case where Flutter Web merges the page header and single InkWell into one `<header>` node.
+ * @param {string} serviceName
+ * @param {string} [username]
+ */
+Cypress.Commands.add('clickSavedService', (serviceName, username) => {
+  const getCombinedText = (el) => {
+    const parts = [el.getAttribute('aria-label') || '', el.textContent || ''];
+    el.querySelectorAll('[aria-label]').forEach((child) => {
+      parts.push(child.getAttribute('aria-label') || '');
+    });
+    return parts.join('\n');
+  };
+
+  const findMatchingElement = ($host) => {
+    const matchesService = (el) => {
+      const combined = getCombinedText(el);
+      const hasService = combined.includes(serviceName);
+      const hasUsername = username ? combined.includes(username) : true;
+      return hasService && hasUsername;
+    };
+
+    // 1. Prefer Flutter's explicit tappable semantics node (present when 2+ items exist)
+    const tappableCandidates = Array.from(
+      $host.find('[flt-tappable], [role="button"], button')
+    ).filter(matchesService);
+
+    if (tappableCandidates.length > 0) {
+      return tappableCandidates[tappableCandidates.length - 1];
+    }
+
+    // 2. Handle Flutter Web merging the header and single card into a <header tabindex="0"> node
+    const mergedCandidates = Array.from($host.find('[aria-label], [tabindex="0"]')).filter(
+      matchesService
+    );
+    if (mergedCandidates.length > 0) {
+      return mergedCandidates[mergedCandidates.length - 1];
+    }
+
+    return undefined;
+  };
+
+  cy.get('flt-semantics-host', { timeout: 10000 })
+    .should(($host) => {
+      const match = findMatchingElement($host);
+      expect(
+        match,
+        `expected saved service "${serviceName}" (${username || 'any'}) to be present in UI`
+      ).to.exist;
+    })
+    .then(($host) => {
+      const match = findMatchingElement($host);
+      if (match.hasAttribute('flt-tappable') || match.getAttribute('role') === 'button') {
+        cy.wrap(match).click({ force: true });
+        return;
+      }
+
+      // When Flutter merges the page header and the single card into one <header> container,
+      // the card row sits in the lower portion of the container (above the 24px bottom card padding).
+      // Dispatch the click directly onto Flutter's view element so CanvasKit receives the pointer events.
+      const rect = match.getBoundingClientRect();
+      const targetClientX = rect.left + rect.width / 2;
+      const targetClientY = rect.bottom - 58;
+
+      cy.get('flutter-view, flt-glass-pane')
+        .first()
+        .then(($view) => {
+          const viewRect = $view[0].getBoundingClientRect();
+          const relX = Math.round(targetClientX - viewRect.left);
+          const relY = Math.round(targetClientY - viewRect.top);
+          cy.wrap($view).click(relX, relY, { force: true });
+        });
+    });
+});
+
+/**
+ * Asserts that a text string is rendered in the Flutter Web semantics tree.
+ * @param {string} expectedText
+ */
+Cypress.Commands.add('assertUiTextVisible', (expectedText) => {
+  cy.get('flt-semantics-host', { timeout: 10000 }).should(($host) => {
+    const matchesAriaLabel = Array.from($host.find('[aria-label]')).some((el) =>
+      (el.getAttribute('aria-label') || '').includes(expectedText)
+    );
+    const matchesTextContent = $host.text().includes(expectedText);
+    expect(
+      matchesAriaLabel || matchesTextContent,
+      `expected "${expectedText}" to be visible in UI`
+    ).to.be.true;
+  });
+});
+
+/**
+ * Asserts that a text string is not present in the Flutter Web semantics tree.
+ * @param {string} unexpectedText
+ */
+Cypress.Commands.add('assertUiTextNotPresent', (unexpectedText) => {
+  cy.get('flt-semantics-host', { timeout: 10000 }).should(($host) => {
+    const matchesAriaLabel = Array.from($host.find('[aria-label]')).some((el) =>
+      (el.getAttribute('aria-label') || '').includes(unexpectedText)
+    );
+    const matchesTextContent = $host.text().includes(unexpectedText);
+    expect(
+      matchesAriaLabel || matchesTextContent,
+      `expected "${unexpectedText}" not to be present in UI`
+    ).to.be.false;
+  });
+});
+
+/**
  * Asserts that an error message is visible in the UI semantics tree.
  * @param {string} expectedError
  */
 Cypress.Commands.add('assertErrorVisible', (expectedError) => {
-  cy.get('flt-semantics-host', { timeout: 10000 }).should(($host) => {
-    const matchesAriaLabel = Array.from($host.find('[aria-label]')).some(
-      (el) => (el.getAttribute('aria-label') || '').includes(expectedError)
-    );
-    const matchesTextContent = $host.text().includes(expectedError);
-    expect(
-      matchesAriaLabel || matchesTextContent,
-      `expected error "${expectedError}" to be visible in UI`
-    ).to.be.true;
-  });
+  cy.assertUiTextVisible(expectedError);
 });
 
 /**
@@ -176,14 +325,15 @@ Cypress.Commands.add('assertErrorVisible', (expectedError) => {
  * @param {string} errorMessage
  */
 Cypress.Commands.add('assertErrorNotPresent', (errorMessage) => {
-  cy.get('flt-semantics-host', { timeout: 10000 }).should(($host) => {
-    const matchesAriaLabel = Array.from($host.find('[aria-label]')).some(
-      (el) => (el.getAttribute('aria-label') || '').includes(errorMessage)
-    );
-    const matchesTextContent = $host.text().includes(errorMessage);
-    expect(
-      matchesAriaLabel || matchesTextContent,
-      `expected error "${errorMessage}" not to be present in UI`
-    ).to.be.false;
-  });
+  cy.assertUiTextNotPresent(errorMessage);
 });
+
+// ***********************************************
+// MCP (sqlite-db) database inspection commands
+// ***********************************************
+
+Cypress.Commands.add('mcpListTools', () => cy.task('mcpListTools'));
+Cypress.Commands.add('mcpListTables', () => cy.task('mcpListTables'));
+Cypress.Commands.add('mcpDescribeTable', (tableName) => cy.task('mcpDescribeTable', tableName));
+Cypress.Commands.add('mcpReadQuery', (query) => cy.task('mcpReadQuery', query));
+Cypress.Commands.add('mcpWriteQuery', (query) => cy.task('mcpWriteQuery', query));

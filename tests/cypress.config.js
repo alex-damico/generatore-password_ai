@@ -1,4 +1,11 @@
 const { defineConfig } = require('cypress');
+const {
+  listMcpTools,
+  mcpListTables,
+  mcpDescribeTable,
+  mcpReadQuery,
+  mcpWriteQuery,
+} = require('./cypress/support/sqliteMcpClient');
 
 module.exports = defineConfig({
   e2e: {
@@ -9,7 +16,25 @@ module.exports = defineConfig({
     screenshotOnRunFailure: false,
     defaultCommandTimeout: 10000,
     setupNodeEvents(on, config) {
-      // Node event listeners can be configured here
+      on('task', {
+        mcpListTools() {
+          return listMcpTools();
+        },
+        mcpListTables() {
+          return mcpListTables();
+        },
+        mcpDescribeTable(tableName) {
+          return mcpDescribeTable(tableName);
+        },
+        mcpReadQuery(query) {
+          return mcpReadQuery(query);
+        },
+        mcpWriteQuery(query) {
+          return mcpWriteQuery(query);
+        },
+      });
+
+      return config;
     },
   },
 });
