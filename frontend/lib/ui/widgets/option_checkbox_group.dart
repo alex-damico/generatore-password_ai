@@ -23,9 +23,11 @@ class OptionCheckboxGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppTheme.colorsOf(context);
+
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.border),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -35,9 +37,9 @@ class OptionCheckboxGroup extends StatelessWidget {
             CheckboxListTile(
               title: Text(
                 items[i].label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w500,
-                  color: AppColors.textLabel,
+                  color: colors.textLabel,
                 ),
               ),
               value: items[i].value,

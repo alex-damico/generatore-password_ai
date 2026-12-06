@@ -10,24 +10,30 @@ class ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.errorBackground,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.errorBorder),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline, color: AppColors.errorIcon, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(color: AppColors.errorText, fontSize: 13),
+    final colors = AppTheme.colorsOf(context);
+
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.errorBackground,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: colors.errorBorder),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.error_outline, color: colors.errorIcon, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(color: colors.errorText, fontSize: 13),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

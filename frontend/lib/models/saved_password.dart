@@ -1,0 +1,111 @@
+/// Domain model representing a saved service password entry returned by the API.
+final class SavedPassword {
+  const SavedPassword({
+    required this.id,
+    required this.serviceName,
+    required this.username,
+    required this.password,
+    required this.createdAt,
+  });
+
+  factory SavedPassword.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final serviceName = json['serviceName'];
+    final username = json['username'];
+    final password = json['password'];
+    final createdAt = json['createdAt'];
+
+    if (id is! int ||
+        serviceName is! String ||
+        serviceName.trim().isEmpty ||
+        username is! String ||
+        username.trim().isEmpty ||
+        password is! String ||
+        password.trim().isEmpty ||
+        createdAt is! String ||
+        createdAt.trim().isEmpty) {
+      throw const FormatException('Invalid saved password payload.');
+    }
+
+    return SavedPassword(
+      id: id,
+      serviceName: serviceName,
+      username: username,
+      password: password,
+      createdAt: createdAt,
+    );
+  }
+
+  final int id;
+  final String serviceName;
+  final String username;
+  final String password;
+  final String createdAt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is SavedPassword &&
+            id == other.id &&
+            serviceName == other.serviceName &&
+            username == other.username &&
+            password == other.password &&
+            createdAt == other.createdAt;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, serviceName, username, password, createdAt);
+
+  @override
+  String toString() =>
+      'SavedPassword(id: $id, serviceName: "$serviceName", username: "$username", createdAt: "$createdAt")';
+}
+
+/// Request payload sent to `POST /saved-passwords`.
+final class SavePasswordRequest {
+  const SavePasswordRequest({
+    required this.serviceName,
+    required this.username,
+    required this.password,
+  });
+
+  final String serviceName;
+  final String username;
+  final String password;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'serviceName': serviceName,
+      'username': username,
+      'password': password,
+    };
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is SavePasswordRequest &&
+            serviceName == other.serviceName &&
+            username == other.username &&
+            password == other.password;
+  }
+
+  @override
+  int get hashCode => Object.hash(serviceName, username, password);
+
+  @override
+  String toString() =>
+      'SavePasswordRequest(serviceName: "$serviceName", username: "$username")';
+}
+
+/// Domain exception surfaced when a saved-password API operation fails.
+final class SavedPasswordException implements Exception {
+  const SavedPasswordException(this.message, {this.statusCode});
+
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => 'SavedPasswordException($statusCode): $message';
+}

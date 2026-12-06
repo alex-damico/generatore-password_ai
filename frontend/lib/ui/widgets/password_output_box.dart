@@ -20,6 +20,7 @@ class PasswordOutputBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppTheme.colorsOf(context);
     final isEmpty = value.isEmpty;
     final placeholder = mode == GeneratorMode.passphrase
         ? AppStrings.passphrasePlaceholder
@@ -28,9 +29,9 @@ class PasswordOutputBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceSubtle,
+        color: colors.surfaceSubtle,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         children: [
@@ -41,9 +42,7 @@ class PasswordOutputBox extends StatelessWidget {
                 fontSize: 16,
                 fontWeight: isEmpty ? FontWeight.normal : FontWeight.w600,
                 fontFamily: isEmpty ? null : 'monospace',
-                color: isEmpty
-                    ? AppColors.textPlaceholder
-                    : AppColors.textPrimary,
+                color: isEmpty ? colors.textPlaceholder : colors.textPrimary,
               ),
             ),
           ),
