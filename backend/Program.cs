@@ -1,5 +1,5 @@
-using System.Security.Cryptography;
-using System.Text.Json.Serialization;
+using Backend.Models;
+using Backend.Services;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,72 +35,68 @@ app.MapGet("/", () => Results.Redirect("/scalar/v1"));
 
 app.MapPost("/genera-password", (GeneratePasswordRequest? request) =>
 {
-    int length = request?.Length is > 0 ? request.Length.Value : 16;
-    bool includeNumbers = request?.Number ?? true;
-    bool includeSymbols = request?.Symbol ?? true;
+    string mode = string.IsNullOrWhiteSpace(request?.Mode)
+        ? "password"
+        : request.Mode.Trim().ToLowerInvariant();
 
-    string password = PasswordGeneratorService.GeneratePassword(length, includeNumbers, includeSymbols);
+    if (mode == "password")
+    {
+        int length = request?.Length is > 0 ? request.Length.Value : PasswordGeneratorService.DefaultLength;
+        if (length > PasswordGeneratorService.MaxLength)
+        {
+            return Results.BadRequest(new
+            {
+                error = $"Length must not exceed {PasswordGeneratorService.MaxLength}."
+            });
+        }
 
-    return Results.Ok(new GeneratePasswordResponse(password));
+        bool includeNumbers = request?.Number ?? true;
+        bool includeSymbols = request?.Symbol ?? true;
+
+        string password = PasswordGeneratorService.GeneratePassword(length, includeNumbers, includeSymbols);
+        return Results.Ok(new GeneratePasswordResponse(password));
+    }
+
+    if (mode == "passphrase")
+    {
+        int wordCount = request?.WordCount ?? PassphraseGeneratorService.DefaultWordCount;
+        if (wordCount < PassphraseGeneratorService.MinWordCount || wordCount > PassphraseGeneratorService.MaxWordCount)
+        {
+            return Results.BadRequest(new
+            {
+                error = $"Word count must be between {PassphraseGeneratorService.MinWordCount} and {PassphraseGeneratorService.MaxWordCount}."
+            });
+        }
+
+        string separator = request?.Separator ?? PassphraseGeneratorService.DefaultSeparator;
+        if (separator.Length > PassphraseGeneratorService.MaxSeparatorLength)
+        {
+            return Results.BadRequest(new
+            {
+                error = $"Separator must be at most {PassphraseGeneratorService.MaxSeparatorLength} characters long."
+            });
+        }
+
+        bool capitalize = request?.Capitalize ?? false;
+        bool includeNumber = request?.Number ?? false;
+
+        string passphrase = PassphraseGeneratorService.GeneratePassphrase(
+            wordCount,
+            separator,
+            capitalize,
+            includeNumber);
+
+        return Results.Ok(new GeneratePasswordResponse(passphrase));
+    }
+
+    return Results.BadRequest(new
+    {
+        error = "Invalid mode. Supported values are 'password' and 'passphrase'."
+    });
 })
 .WithName("GeneratePassword")
-.WithSummary("Generate a cryptographically secure random password");
+.WithSummary("Generate a cryptographically secure random password or Italian passphrase")
+.Produces<GeneratePasswordResponse>(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status400BadRequest);
 
 app.Run();
-
-public record GeneratePasswordRequest(
-    [property: JsonPropertyName("length")] int? Length,
-    [property: JsonPropertyName("number")] bool? Number,
-    [property: JsonPropertyName("symbol")] bool? Symbol
-);
-
-public record GeneratePasswordResponse(
-    [property: JsonPropertyName("password")] string Password
-);
-
-public static class PasswordGeneratorService
-{
-    private const string LowercaseLetters = "abcdefghijklmnopqrstuvwxyz";
-    private const string UppercaseLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private const string Digits = "0123456789";
-    private const string SpecialCharacters = "!@#$%^&*()_+-=[]{}|;:,.<>?";
-
-    public static string GeneratePassword(int length, bool includeNumbers, bool includeSymbols)
-    {
-        if (length <= 0)
-        {
-            length = 16;
-        }
-
-        var pool = LowercaseLetters + UppercaseLetters;
-        if (includeNumbers) pool += Digits;
-        if (includeSymbols) pool += SpecialCharacters;
-
-        char[] passwordChars = new char[length];
-        int currentIndex = 0;
-
-        // Ensure at least one character from each requested category if length allows
-        var requiredSets = new List<string> { LowercaseLetters, UppercaseLetters };
-        if (includeNumbers) requiredSets.Add(Digits);
-        if (includeSymbols) requiredSets.Add(SpecialCharacters);
-
-        if (length >= requiredSets.Count)
-        {
-            foreach (var set in requiredSets)
-            {
-                passwordChars[currentIndex++] = set[RandomNumberGenerator.GetInt32(set.Length)];
-            }
-        }
-
-        // Fill remaining length from the combined character pool
-        while (currentIndex < length)
-        {
-            passwordChars[currentIndex++] = pool[RandomNumberGenerator.GetInt32(pool.Length)];
-        }
-
-        // Cryptographically shuffle the generated characters
-        RandomNumberGenerator.Shuffle<char>(passwordChars);
-
-        return new string(passwordChars);
-    }
-}
