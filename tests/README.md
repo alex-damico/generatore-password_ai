@@ -8,9 +8,13 @@ This directory contains the End-to-End (E2E) test suite for the **Password Gener
 
 All code and tests are written in **English**, while end-user UI labels and strings strictly follow the **Italian** specifications defined in `AGENTS.md`:
 
+- **Mode Selector:** `"Password"` / `"Passphrase"`
 - **Checkbox Numbers:** `"Includi Numeri"`
 - **Checkbox Symbols:** `"Includi Simboli"`
 - **Input Field Length:** `"Lunghezza"`
+- **Input Field Word Count:** `"Numero di Parole"`
+- **Input Field Separator:** `"Separatore"`
+- **Checkbox Capitalize:** `"Iniziali Maiuscole"`
 - **Button Generate Password:** `"Genera Password"`
 - **Button Copy Password:** `"Copia password"`
 - **SnackBar Confirmation:** `"Password copiata negli appunti!"`
@@ -18,7 +22,7 @@ All code and tests are written in **English**, while end-user UI labels and stri
 ### Flutter Web Semantics & Accessibility
 Flutter Web compiles UI onto a CanvasKit / WebGL canvas. In order for browser automation tools like Cypress to find and interact with form fields, buttons, and text, Flutter exposes an accessibility semantics tree in the DOM. 
 
-A dedicated Cypress custom command (`cy.enableFlutterAccessibility()`) activates this mode at the beginning of tests by clicking `flt-semantics-placeholder`, ensuring that semantic elements (`role="button"`, `role="checkbox"`, and `input[aria-label="Lunghezza"]`) are ready in the DOM.
+A dedicated Cypress custom command (`cy.enableFlutterAccessibility()`) activates this mode at the beginning of tests by clicking `flt-semantics-placeholder`, ensuring that semantic elements (`role="button"`, `role="checkbox"`, and labeled inputs such as `"Lunghezza"`, `"Numero di Parole"`, and `"Separatore"`) are ready in the DOM.
 
 ---
 
@@ -28,40 +32,55 @@ A dedicated Cypress custom command (`cy.enableFlutterAccessibility()`) activates
 tests/
 ├── cypress/
 │   ├── e2e/
-│   │   └── password-generator.cy.js   # Main E2E test suite
+│   │   ├── password-generator.cy.js    # Password mode E2E tests
+│   │   └── passphrase-generator.cy.js  # Passphrase mode & mode-switching E2E tests
 │   └── support/
-│       ├── commands.js                # Custom Cypress commands for Flutter Web
-│       └── e2e.js                     # Global configuration and hooks
-├── cypress.config.js                  # Cypress configuration (baseUrl: http://localhost:3000)
-├── package.json                       # Dependencies and test runner scripts
-└── README.md                          # Documentation
+│       ├── commands.js                 # Custom Cypress commands for Flutter Web
+│       └── e2e.js                      # Global configuration and hooks
+├── cypress.config.js                   # Cypress configuration (baseUrl: http://localhost:3000)
+├── package.json                        # Dependencies and test runner scripts
+└── README.md                           # Documentation
 ```
 
 ---
 
 ## Test Scenarios Covered
 
+### Password Mode (`password-generator.cy.js`)
 1. **Custom Length with Numbers and Symbols:**
-   - Selects `"Includi Numeri"`.
-   - Selects `"Includi Simboli"`.
-   - Types custom length (e.g. `20`) into `"Lunghezza"`.
-   - Clicks `"Genera Password"`.
-   - Asserts API contract and request payload (`{ length: 20, number: true, symbol: true }`).
-   - Asserts generated password has exact length of 20 and contains at least one number and one symbol.
-   - Clicks `"Copia password"` and verifies clipboard content matches screen password.
-   - Verifies the `"Password copiata negli appunti!"` confirmation SnackBar appears on screen.
-
+   - Selects `"Includi Numeri"` and `"Includi Simboli"`, types `20` into `"Lunghezza"`, and clicks `"Genera Password"`.
+   - Asserts API request payload (`{ mode: "password", length: 20, number: true, symbol: true }`), generated password constraints, screen display/clipboard copy, and the `"Password copiata negli appunti!"` SnackBar.
 2. **Default 16-character Generation:**
-   - Verifies default checkbox states (`"Includi Numeri"` and `"Includi Simboli"` checked by default).
-   - Generates default password and validates length and character pool.
-
+   - Verifies `"Copia password"` is hidden before generation and default checkbox states (`"Includi Numeri"` and `"Includi Simboli"` checked).
+   - Generates default 16-character password and validates screen update.
 3. **Numbers Only (Symbols Excluded):**
-   - Unchecks `"Includi Simboli"`.
-   - Validates that the generated password contains numbers and letters, but zero symbols.
-
+   - Unchecks `"Includi Simboli"` and validates digits without symbols.
 4. **Symbols Only (Numbers Excluded):**
-   - Unchecks `"Includi Numeri"`.
-   - Validates that the generated password contains symbols and letters, but zero digits.
+   - Unchecks `"Includi Numeri"` and validates symbols without digits.
+5. **Letters Only (Numbers and Symbols Excluded):**
+   - Unchecks both `"Includi Numeri"` and `"Includi Simboli"` and validates ASCII letters only.
+6. **Consecutive Screen Updates:**
+   - Generates two passwords in a row and verifies the displayed value on screen updates.
+7. **Validation Error (`length > 256`):**
+   - Enters `300` into `"Lunghezza"`, asserts the `400 Bad Request` error message (`"Length must not exceed 256."`) is shown in the UI, then fixes length to `16` and verifies the error disappears.
+
+### Passphrase Mode & Mode Switching (`passphrase-generator.cy.js`)
+1. **Default Passphrase Generation:**
+   - Switches to `"Passphrase"`, verifies default states (`"Iniziali Maiuscole"` and `"Includi Numeri"` unchecked), generates a default 4-word lowercase hyphen-separated Italian passphrase, copies it, and verifies the confirmation SnackBar.
+2. **Custom Word Count & Custom Separator:**
+   - Sets `"Numero di Parole"` to `6` and `"Separatore"` to `"_"` and verifies exact word count and lowercase ASCII format.
+3. **Empty & Multi-character Separators:**
+   - Tests empty separator (`""`) with `"Iniziali Maiuscole"` and a 3-character separator (`" - "`).
+4. **Capitalized Initials (`"Iniziali Maiuscole"`):**
+   - Verifies every generated word starts with an uppercase ASCII letter followed by lowercase letters.
+5. **Appended Number (`"Includi Numeri"`):**
+   - Verifies word count stays unchanged and exactly one word has a trailing number in `0`–`99`.
+6. **Combined Options & Consecutive Screen Updates:**
+   - Combines custom word count, custom separator, `"Iniziali Maiuscole"`, and `"Includi Numeri"`, and verifies consecutive clicks update the displayed passphrase on screen.
+7. **UI Validation Errors:**
+   - Verifies UI error banners for `"Numero di Parole"` `< 2` (`1`), `> 20` (`21`), and `"Separatore"` longer than 3 characters (`"----"`), plus error clearing on valid generation.
+8. **Mode Switching & Independent State Preservation:**
+   - Verifies switching between `"Passphrase"` and `"Password"` clears validation errors, keeps mode-specific inputs and `"Includi Numeri"` checkbox states independent, and updates the displayed result on screen.
 
 ---
 
