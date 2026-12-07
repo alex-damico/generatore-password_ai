@@ -1,0 +1,39 @@
+{
+  "fvm-enforce": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/enforce-fvm.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "style-format-on-edit": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/format-on-edit.mjs",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  },
+  "style-check-on-stop": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/check-style-on-stop.mjs",
+        "timeout": 30
+      }
+    ]
+  }
+}
