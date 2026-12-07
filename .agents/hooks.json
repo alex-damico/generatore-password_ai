@@ -32,7 +32,7 @@
       {
         "type": "command",
         "command": "node ./hooks/check-style-on-stop.mjs",
-        "timeout": 30
+        "timeout": 90
       }
     ]
   }

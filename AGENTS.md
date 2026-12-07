@@ -77,4 +77,10 @@
 - **Flutter:** Per ogni comando Flutter nell'ambiente va usato il prefisso `fvm` (es. `fvm flutter`, `fvm flutter create`, `fvm flutter run`, `fvm flutter pub get`).
 - **Database SQLite & MCP:** Il backend utilizza `Microsoft.Data.Sqlite` sul file locale `backend/data/passwords.db`. Il plugin MCP `.agents/plugins/sqlite-db/` espone il server MCP `sqlite-db` per ispezionare e interrogare lo stesso database direttamente dall'agente.
 
+## Workflow Multi-Agente e Code Review Obbligatoria
+- **Ruoli costruttori:** delega le modifiche applicative agli agenti di dominio (`backend` in `/backend`, `frontend` in `/frontend`, `test` in `/tests`).
+- **Gate di revisione (`reviewer`):** al termine di qualsiasi modifica di codice prodotta da altri agenti (e sempre prima di considerare concluso un task o effettuare commit), invoca il subagent `reviewer` (`.agents/agents/reviewer/agent.md`) in **sola lettura** per revisionare le modifiche rispetto a `AGENTS.md`, correttezza, sicurezza e copertura test.
+- **Ciclo di correzione:** se `reviewer` restituisce `REQUEST_CHANGES` con uno o più `[BLOCKER]`, riassegna i fix all'agente proprietario (`backend`, `frontend`, `test` o coordinatore) e riesegui `reviewer` fino al verdetto `APPROVE`.
+
+
 

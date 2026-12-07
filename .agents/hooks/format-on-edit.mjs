@@ -10,7 +10,7 @@ import {
   isStyleHookDisabled,
   resolveDartCommand,
   resolveDotnetBinary,
-  resolvePrettierBinary,
+  resolvePrettierCommand,
   resolveWorkspaceRoot,
 } from "./style-utils.mjs";
 
@@ -25,7 +25,7 @@ import {
  *   fileExists?: (path: string) => boolean,
  *   resolveDotnet?: (env: NodeJS.ProcessEnv) => string | null,
  *   resolveDart?: (env: NodeJS.ProcessEnv) => { command: string, prefixArgs: string[] } | null,
- *   resolvePrettier?: (workspaceRoot: string, env: NodeJS.ProcessEnv) => string | null,
+ *   resolvePrettier?: (workspaceRoot: string, env: NodeJS.ProcessEnv) => { command: string, prefixArgs: string[] } | null,
  * }} [options]
  */
 export function handlePostToolUse(payload, options = {}) {
@@ -98,18 +98,22 @@ export function handlePostToolUse(payload, options = {}) {
   }
 
   if (classified.area === "tests") {
-    const prettier = (options.resolvePrettier ?? resolvePrettierBinary)(
+    const prettierCmd = (options.resolvePrettier ?? resolvePrettierCommand)(
       workspaceRoot,
       env
     );
-    if (!prettier) {
+    if (!prettierCmd) {
       return { formatted: false, skippedReason: "prettier_missing" };
     }
 
-    runCommand(prettier, ["--write", classified.absPath], {
-      cwd: join(workspaceRoot, "tests"),
-      env,
-    });
+    runCommand(
+      prettierCmd.command,
+      [...prettierCmd.prefixArgs, "--write", classified.absPath],
+      {
+        cwd: join(workspaceRoot, "tests"),
+        env,
+      }
+    );
     return { formatted: true, area: "tests", file: classified.relPath };
   }
 

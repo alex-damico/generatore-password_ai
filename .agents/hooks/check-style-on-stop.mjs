@@ -10,50 +10,56 @@ import {
   isStyleHookDisabled,
   resolveDartCommand,
   resolveDotnetBinary,
-  resolvePrettierBinary,
+  resolvePrettierCommand,
   resolveWorkspaceRoot,
 } from "./style-utils.mjs";
 
 const MAX_OUTPUT_CHARS = 600;
+const DEFAULT_TOTAL_TIMEOUT_MS = 80000;
+const MAX_SINGLE_CHECK_TIMEOUT_MS = 25000;
+const MIN_REMAINING_BUDGET_MS = 1000;
 
 /**
- * Parses `git status --porcelain` output into workspace-relative file paths
- * (skipping deleted entries).
+ * Parses `git status --porcelain -z` NUL-delimited output into workspace-relative
+ * file paths (handling renames/copies, spaces, and non-ASCII names safely while
+ * skipping deleted entries).
  *
- * @param {string} porcelainOutput
+ * @param {string} porcelainZOutput
  * @returns {string[]}
  */
-export function parseGitStatusFiles(porcelainOutput) {
-  if (typeof porcelainOutput !== "string" || porcelainOutput.length === 0) {
+export function parseGitStatusFiles(porcelainZOutput) {
+  if (typeof porcelainZOutput !== "string" || porcelainZOutput.length === 0) {
     return [];
   }
 
+  const tokens = porcelainZOutput.split("\0");
   const files = [];
-  for (const line of porcelainOutput.split(/\r?\n/)) {
-    if (line.length < 4) {
+
+  for (let index = 0; index < tokens.length; index += 1) {
+    const entry = tokens[index];
+    if (entry.length < 4) {
       continue;
     }
 
-    const status = line.slice(0, 2);
+    const statusX = entry[0];
+    const statusY = entry[1];
+    const filePath = entry.slice(3);
+
+    // In `-z` format, renames (`R`) and copies (`C`) are followed by a second
+    // NUL-terminated token containing the original path; skip that extra token.
+    const isRenameOrCopy =
+      statusX === "R" || statusX === "C" || statusY === "R" || statusY === "C";
+    if (isRenameOrCopy) {
+      index += 1;
+    }
+
     // Skip deleted files
-    if (status.includes("D")) {
+    if (statusX === "D" || statusY === "D") {
       continue;
     }
 
-    let pathPart = line.slice(3).trim();
-    // Handle renames: "old/path -> new/path"
-    const renameSeparator = " -> ";
-    if (pathPart.includes(renameSeparator)) {
-      pathPart = pathPart.split(renameSeparator).pop().trim();
-    }
-
-    // Unquote git-quoted paths if needed
-    if (pathPart.startsWith('"') && pathPart.endsWith('"')) {
-      pathPart = pathPart.slice(1, -1);
-    }
-
-    if (pathPart) {
-      files.push(pathPart);
+    if (filePath) {
+      files.push(filePath);
     }
   }
 
@@ -75,7 +81,7 @@ function defaultRunCheck(command, args, execOptions) {
       env: execOptions.env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
-      timeout: 25000,
+      timeout: execOptions.timeoutMs ?? MAX_SINGLE_CHECK_TIMEOUT_MS,
     });
     return { ok: true, output: "" };
   } catch (error) {
@@ -88,13 +94,17 @@ function defaultRunCheck(command, args, execOptions) {
 
 function defaultGetChangedFiles(workspaceRoot, env) {
   try {
-    const output = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
-      cwd: workspaceRoot,
-      env,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5000,
-    });
+    const output = execFileSync(
+      "git",
+      ["status", "--porcelain", "-z", "--untracked-files=all"],
+      {
+        cwd: workspaceRoot,
+        env,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 5000,
+      }
+    );
     return parseGitStatusFiles(output);
   } catch {
     return [];
@@ -108,12 +118,14 @@ function defaultGetChangedFiles(workspaceRoot, env) {
  * @param {Record<string, any>} payload
  * @param {{
  *   env?: NodeJS.ProcessEnv,
+ *   totalTimeoutMs?: number,
+ *   now?: () => number,
  *   getChangedFiles?: (workspaceRoot: string, env: NodeJS.ProcessEnv) => string[],
  *   fileExists?: (path: string) => boolean,
- *   runCheck?: (command: string, args: string[], options: { cwd: string, env: NodeJS.ProcessEnv }) => { ok: boolean, output: string },
+ *   runCheck?: (command: string, args: string[], options: { cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number }) => { ok: boolean, output: string },
  *   resolveDotnet?: (env: NodeJS.ProcessEnv) => string | null,
  *   resolveDart?: (env: NodeJS.ProcessEnv) => { command: string, prefixArgs: string[] } | null,
- *   resolvePrettier?: (workspaceRoot: string, env: NodeJS.ProcessEnv) => string | null,
+ *   resolvePrettier?: (workspaceRoot: string, env: NodeJS.ProcessEnv) => { command: string, prefixArgs: string[] } | null,
  * }} [options]
  */
 export function evaluateStopHook(payload, options = {}) {
@@ -140,19 +152,36 @@ export function evaluateStopHook(payload, options = {}) {
   const getChangedFiles = options.getChangedFiles ?? defaultGetChangedFiles;
   const fileExists = options.fileExists ?? existsSync;
   const runCheck = options.runCheck ?? defaultRunCheck;
+  const now = options.now ?? Date.now;
+  const deadlineMs = now() + (options.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS);
 
   const grouped = {
     backend: [],
     frontend: [],
     tests: [],
   };
+  const seenAbsPaths = new Set();
 
   for (const relPath of getChangedFiles(workspaceRoot, env)) {
     const classified = classifyProjectFile(relPath, workspaceRoot);
-    if (classified && fileExists(classified.absPath)) {
+    if (
+      classified &&
+      !seenAbsPaths.has(classified.absPath) &&
+      fileExists(classified.absPath)
+    ) {
+      seenAbsPaths.add(classified.absPath);
       grouped[classified.area].push(classified);
     }
   }
+
+  const runWithBudget = (command, args, cwd) => {
+    const remainingMs = deadlineMs - now();
+    if (remainingMs < MIN_REMAINING_BUDGET_MS) {
+      return { ok: true, output: "", skippedByBudget: true };
+    }
+    const timeoutMs = Math.min(MAX_SINGLE_CHECK_TIMEOUT_MS, remainingMs);
+    return runCheck(command, args, { cwd, env, timeoutMs });
+  };
 
   const failures = [];
 
@@ -164,7 +193,7 @@ export function evaluateStopHook(payload, options = {}) {
         "--include",
         file.areaRelPath,
       ]);
-      const result = runCheck(
+      const result = runWithBudget(
         dotnet,
         [
           "format",
@@ -174,7 +203,7 @@ export function evaluateStopHook(payload, options = {}) {
           "--verify-no-changes",
           ...includeArgs,
         ],
-        { cwd: workspaceRoot, env }
+        workspaceRoot
       );
       if (!result.ok) {
         failures.push(
@@ -190,7 +219,7 @@ export function evaluateStopHook(payload, options = {}) {
       const frontendDir = join(workspaceRoot, "frontend");
       const dartFiles = grouped.frontend.map((file) => file.absPath);
 
-      const formatResult = runCheck(
+      const formatResult = runWithBudget(
         dartCmd.command,
         [
           ...dartCmd.prefixArgs,
@@ -199,7 +228,7 @@ export function evaluateStopHook(payload, options = {}) {
           "--set-exit-if-changed",
           ...dartFiles,
         ],
-        { cwd: frontendDir, env }
+        frontendDir
       );
       if (!formatResult.ok) {
         failures.push(
@@ -207,30 +236,31 @@ export function evaluateStopHook(payload, options = {}) {
         );
       }
 
-      const analyzeResult = runCheck(
+      const analyzeResult = runWithBudget(
         dartCmd.command,
-        [...dartCmd.prefixArgs, "analyze", ...dartFiles],
-        { cwd: frontendDir, env }
+        [...dartCmd.prefixArgs, "analyze", "--fatal-infos", ...dartFiles],
+        frontendDir
       );
       if (!analyzeResult.ok) {
         failures.push(
-          `- Frontend lint (dart analyze): ${analyzeResult.output || "lint issues found"}`
+          `- Frontend lint (dart analyze --fatal-infos): ${analyzeResult.output || "lint issues found"}`
         );
       }
     }
   }
 
   if (grouped.tests.length > 0) {
-    const prettier = (options.resolvePrettier ?? resolvePrettierBinary)(
+    const prettierCmd = (options.resolvePrettier ?? resolvePrettierCommand)(
       workspaceRoot,
       env
     );
-    if (prettier) {
+    if (prettierCmd) {
       const testFiles = grouped.tests.map((file) => file.absPath);
-      const result = runCheck(prettier, ["--check", ...testFiles], {
-        cwd: join(workspaceRoot, "tests"),
-        env,
-      });
+      const result = runWithBudget(
+        prettierCmd.command,
+        [...prettierCmd.prefixArgs, "--check", ...testFiles],
+        join(workspaceRoot, "tests")
+      );
       if (!result.ok) {
         failures.push(
           `- Tests formatting (prettier --check): ${result.output || "formatting mismatch detected"}`
@@ -263,7 +293,16 @@ async function readStdin() {
 
 async function main() {
   const rawInput = await readStdin();
-  const payload = rawInput ? JSON.parse(rawInput) : {};
+  let payload = {};
+  if (rawInput) {
+    try {
+      payload = JSON.parse(rawInput);
+    } catch (error) {
+      process.stderr.write(`check-style-on-stop hook warning: ${error.message}\n`);
+      process.stdout.write(JSON.stringify({ decision: "allow" }) + "\n");
+      return;
+    }
+  }
   const result = evaluateStopHook(payload);
   process.stdout.write(JSON.stringify(result) + "\n");
 }

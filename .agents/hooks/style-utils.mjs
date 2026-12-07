@@ -1,4 +1,4 @@
-import { accessSync, constants as fsConstants } from "node:fs";
+import { statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -106,60 +106,75 @@ export function classifyProjectFile(filePath, workspaceRoot) {
 
 /**
  * Resolves the Dart CLI command, preferring `fvm dart` when available and enabled.
+ * Note: on Windows, `fvm`/`dart` may be `.bat`/`.cmd` wrappers; callers should pass
+ * `shell: process.platform === "win32"` when executing them if Windows support is needed.
  *
  * @param {NodeJS.ProcessEnv} env
+ * @param {NodeJS.Platform} platform
  * @returns {{ command: string, prefixArgs: string[] } | null}
  */
-export function resolveDartCommand(env = process.env) {
-  if (!isHookDisabled(env) && isExecutableInPath("fvm", env)) {
+export function resolveDartCommand(
+  env = process.env,
+  platform = process.platform
+) {
+  if (!isHookDisabled(env) && isExecutableInPath("fvm", env, platform)) {
     return { command: "fvm", prefixArgs: ["dart"] };
   }
-  if (isExecutableInPath("dart", env)) {
+  if (isExecutableInPath("dart", env, platform)) {
     return { command: "dart", prefixArgs: [] };
   }
   return null;
 }
 
 /**
- * Resolves the Prettier executable from tests/node_modules first, then global PATH.
+ * Resolves the Prettier command cleanly across POSIX and Windows by running the
+ * local `tests/node_modules/prettier/bin/prettier.cjs` via Node (`process.execPath`),
+ * avoiding `.cmd` invocation issues on Windows Node 22+.
  *
  * @param {string} workspaceRoot
  * @param {NodeJS.ProcessEnv} env
  * @param {NodeJS.Platform} platform
- * @returns {string | null}
+ * @returns {{ command: string, prefixArgs: string[] } | null}
  */
-export function resolvePrettierBinary(
+export function resolvePrettierCommand(
   workspaceRoot,
   env = process.env,
   platform = process.platform
 ) {
-  const binaryName = platform === "win32" ? "prettier.cmd" : "prettier";
-  const localBinary = join(
+  const localScript = join(
     workspaceRoot,
     "tests",
     "node_modules",
-    ".bin",
-    binaryName
+    "prettier",
+    "bin",
+    "prettier.cjs"
   );
-  const accessMode =
-    platform === "win32" ? fsConstants.F_OK : fsConstants.X_OK;
 
   try {
-    accessSync(localBinary, accessMode);
-    return localBinary;
+    if (statSync(localScript).isFile()) {
+      return { command: process.execPath, prefixArgs: [localScript] };
+    }
   } catch {
     // Fall back to global PATH
   }
 
-  return isExecutableInPath("prettier", env, platform) ? "prettier" : null;
+  if (isExecutableInPath("prettier", env, platform)) {
+    return { command: "prettier", prefixArgs: [] };
+  }
+
+  return null;
 }
 
 /**
  * Resolves the `dotnet` CLI if installed in PATH.
  *
  * @param {NodeJS.ProcessEnv} env
+ * @param {NodeJS.Platform} platform
  * @returns {string | null}
  */
-export function resolveDotnetBinary(env = process.env) {
-  return isExecutableInPath("dotnet", env) ? "dotnet" : null;
+export function resolveDotnetBinary(
+  env = process.env,
+  platform = process.platform
+) {
+  return isExecutableInPath("dotnet", env, platform) ? "dotnet" : null;
 }

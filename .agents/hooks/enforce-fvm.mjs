@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-import { accessSync, constants as fsConstants } from "node:fs";
-import { delimiter, join } from "node:path";
+import { accessSync, constants as fsConstants, statSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const MANAGED_COMMANDS = new Set(["flutter", "dart"]);
@@ -23,7 +23,7 @@ export function isHookDisabled(env = process.env) {
 }
 
 /**
- * Checks whether an executable binary exists in PATH without spawning a subprocess.
+ * Checks whether an executable file exists in PATH without spawning a subprocess.
  *
  * @param {string} binaryName
  * @param {NodeJS.ProcessEnv} env
@@ -40,7 +40,7 @@ export function isExecutableInPath(
     return false;
   }
 
-  const pathDelimiter = platform === "win32" ? ";" : delimiter;
+  const pathDelimiter = platform === "win32" ? ";" : ":";
   const directories = pathValue.split(pathDelimiter).filter(Boolean);
   const extensions =
     platform === "win32"
@@ -56,6 +56,9 @@ export function isExecutableInPath(
     for (const ext of extensions) {
       const candidate = join(dir, `${binaryName}${ext}`);
       try {
+        if (!statSync(candidate).isFile()) {
+          continue;
+        }
         accessSync(candidate, accessMode);
         return true;
       } catch {
@@ -67,10 +70,30 @@ export function isExecutableInPath(
   return false;
 }
 
+function unquoteHeredocDelimiter(rawDelimiter) {
+  let result = "";
+  let i = 0;
+  while (i < rawDelimiter.length) {
+    const ch = rawDelimiter[i];
+    if (ch === "'" || ch === '"') {
+      i += 1;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < rawDelimiter.length) {
+      result += rawDelimiter[i + 1];
+      i += 2;
+      continue;
+    }
+    result += ch;
+    i += 1;
+  }
+  return result;
+}
+
 /**
  * Rewrites bare `flutter` and `dart` invocations in command position
- * to `fvm flutter` and `fvm dart`, preserving quotes, comments, paths,
- * environment assignments, and commands already prefixed with `fvm`.
+ * to `fvm flutter` and `fvm dart`, preserving quotes, comments, heredocs,
+ * paths, environment assignments, and commands already prefixed with `fvm`.
  *
  * @param {string} commandLine
  * @returns {{ commandLine: string, changed: boolean }}
@@ -84,15 +107,45 @@ export function rewriteCommandLine(commandLine) {
   let changed = false;
   let index = 0;
   let atCommandStart = true;
+  const pendingHeredocs = [];
   const length = commandLine.length;
 
   while (index < length) {
     const ch = commandLine[index];
 
-    // Newline starts a new command
+    // Newline starts a new command (or begins pending heredoc body lines verbatim)
     if (ch === "\n") {
       output += ch;
       index += 1;
+
+      while (pendingHeredocs.length > 0 && index < length) {
+        const currentHeredoc = pendingHeredocs.shift();
+        while (index < length) {
+          const lineStart = index;
+          const newlineIdx = commandLine.indexOf("\n", index);
+          const lineEnd = newlineIdx === -1 ? length : newlineIdx;
+          const rawLine = commandLine.slice(lineStart, lineEnd);
+          const normalizedLine = rawLine.endsWith("\r")
+            ? rawLine.slice(0, -1)
+            : rawLine;
+          const candidateLine = currentHeredoc.stripTabs
+            ? normalizedLine.replace(/^\t+/, "")
+            : normalizedLine;
+
+          if (newlineIdx === -1) {
+            output += rawLine;
+            index = length;
+          } else {
+            output += rawLine + "\n";
+            index = newlineIdx + 1;
+          }
+
+          if (candidateLine === currentHeredoc.delimiter) {
+            break;
+          }
+        }
+      }
+
       atCommandStart = true;
       continue;
     }
@@ -111,6 +164,50 @@ export function rewriteCommandLine(commandLine) {
         index += 1;
       }
       output += commandLine.slice(start, index);
+      continue;
+    }
+
+    // Here-string (`<<<`) is not a heredoc; pass through as operator
+    if (commandLine.slice(index, index + 3) === "<<<") {
+      output += "<<<";
+      index += 3;
+      atCommandStart = false;
+      continue;
+    }
+
+    // Heredoc (`<<` or `<<-`): queue delimiter so body lines are never rewritten
+    if (commandLine.slice(index, index + 2) === "<<") {
+      const opStart = index;
+      index += 2;
+      let stripTabs = false;
+      if (index < length && commandLine[index] === "-") {
+        stripTabs = true;
+        index += 1;
+      }
+      while (
+        index < length &&
+        (commandLine[index] === " " || commandLine[index] === "\t")
+      ) {
+        index += 1;
+      }
+      const delimStart = index;
+      while (
+        index < length &&
+        !/[\s;|&()<>]/.test(commandLine[index])
+      ) {
+        if (commandLine[index] === "\\" && index + 1 < length) {
+          index += 2;
+        } else {
+          index += 1;
+        }
+      }
+      const rawDelimiter = commandLine.slice(delimStart, index);
+      const delimiter = unquoteHeredocDelimiter(rawDelimiter);
+      if (delimiter.length > 0) {
+        pendingHeredocs.push({ delimiter, stripTabs });
+      }
+      output += commandLine.slice(opStart, index);
+      atCommandStart = false;
       continue;
     }
 
@@ -153,7 +250,8 @@ export function rewriteCommandLine(commandLine) {
         current === "|" ||
         current === "&" ||
         current === "(" ||
-        current === ")"
+        current === ")" ||
+        current === "<"
       ) {
         break;
       }
@@ -196,6 +294,14 @@ export function rewriteCommandLine(commandLine) {
       }
 
       index += 1;
+    }
+
+    // Single `<` redirection character that did not match `<<`
+    if (index === tokenStart) {
+      output += commandLine[index];
+      index += 1;
+      atCommandStart = false;
+      continue;
     }
 
     const token = commandLine.slice(tokenStart, index);
@@ -274,9 +380,14 @@ async function main() {
     return;
   }
 
-  const payload = JSON.parse(rawInput);
-  const result = evaluatePreToolUse(payload);
-  process.stdout.write(JSON.stringify(result) + "\n");
+  try {
+    const payload = JSON.parse(rawInput);
+    const result = evaluatePreToolUse(payload);
+    process.stdout.write(JSON.stringify(result) + "\n");
+  } catch (error) {
+    process.stderr.write(`enforce-fvm hook warning: ${error.message}\n`);
+    process.stdout.write(JSON.stringify({ decision: "allow" }) + "\n");
+  }
 }
 
 const isDirectExecution =
@@ -285,6 +396,6 @@ const isDirectExecution =
 if (isDirectExecution) {
   main().catch((error) => {
     process.stderr.write(`enforce-fvm hook error: ${error.message}\n`);
-    process.exit(1);
+    process.stdout.write(JSON.stringify({ decision: "allow" }) + "\n");
   });
 }

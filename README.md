@@ -13,7 +13,7 @@ A full-stack password and Italian passphrase generator with local SQLite credent
 - **Light & Dark Theme:** Built-in Material 3 light/dark mode toggle (`"Passa alla modalità scura"` / `"Passa alla modalità chiara"`) with preference persisted in browser `localStorage`.
 - **Interactive API Documentation:** Built-in OpenAPI specification with Scalar UI.
 - **Automated E2E & Widget Testing:** Cypress browser E2E suites covering password mode, passphrase mode, and saved passwords (with direct SQLite persistence verification via the `sqlite-db` MCP server), plus Flutter unit and widget tests.
-- **AI Agent, Hooks & MCP Ready:** Includes project rules (`AGENTS.md`), specialized agent definitions (`backend`, `frontend`, `test`), lifecycle hooks (`.agents/hooks.json` for `fvm` enforcement, auto-formatting on edit, and `Stop` style verification), unified `.editorconfig` + Prettier rules, and a portable Node.js SQLite MCP plugin (`.agents/plugins/sqlite-db/`).
+- **AI Agent, Hooks & MCP Ready:** Includes project rules (`AGENTS.md`), specialized agent definitions (`backend`, `frontend`, `test`, plus read-only `reviewer` gate), lifecycle hooks (`.agents/hooks.json` for `fvm` enforcement, auto-formatting on edit, and `Stop` style verification), unified `.editorconfig` + Prettier rules, and a portable Node.js SQLite MCP plugin (`.agents/plugins/sqlite-db/`).
 
 ---
 
@@ -24,7 +24,7 @@ generatore-password_ai/
 ├── AGENTS.md                        # Shared API contract, UI labels, and project conventions
 ├── .editorconfig                    # Unified coding style rules across backend, frontend, and tests
 ├── .agents/
-│   ├── agents/                      # Specialized agent definitions (backend, frontend, test)
+│   ├── agents/                      # Specialized agent definitions (backend, frontend, test, reviewer)
 │   ├── hooks.json                   # Agent lifecycle hooks (PreToolUse, PostToolUse, Stop)
 │   ├── hooks/                       # Hook scripts and automated Node test suites
 │   └── plugins/sqlite-db/           # Portable local SQLite MCP server plugin (Node.js)
@@ -173,7 +173,7 @@ Shared formatting rules are defined in the root `.editorconfig`, `frontend/analy
 |---|---|---|---|
 | `fvm-enforce` | `PreToolUse` | `run_command` | Rewrites bare `flutter` / `dart` commands in command position to `fvm flutter` / `fvm dart` when `fvm` is installed in `PATH` (preserves quotes, comments, paths, and `BypassSandbox` approval prompts). |
 | `style-format-on-edit` | `PostToolUse` | `edit_file\|write_file` | Auto-formats edited files on disk using `dotnet format whitespace` (`backend/*.cs`), `fvm dart format` / `dart format` (`frontend/*.dart`), and Prettier (`tests/*.{js,mjs,cjs,json}`). |
-| `style-check-on-stop` | `Stop` | Modified files (`git status`) | Verifies formatting across all 3 areas plus `dart analyze` on modified frontend files before ending a turn, returning `decision: "continue"` if issues remain (with `continuationActive` loop protection). |
+| `style-check-on-stop` | `Stop` | Modified files (`git status -z`) | Verifies formatting across all 3 areas plus `dart analyze --fatal-infos` on modified frontend files before ending a turn, returning `decision: "continue"` if issues remain (with `continuationActive` loop protection and shared timeout budget). |
 
 ### Local Opt-Out (Team-Safe)
 
@@ -189,7 +189,7 @@ node --test .agents/hooks/enforce-fvm.test.mjs .agents/hooks/style-hooks.test.mj
 
 # Format / verify each stack manually
 dotnet format whitespace --folder backend --verify-no-changes
-cd frontend && fvm dart format lib test && fvm dart analyze
+cd frontend && fvm dart format lib test && fvm dart analyze --fatal-infos
 npm run --prefix tests format:check   # or: npm run --prefix tests format
 ```
 

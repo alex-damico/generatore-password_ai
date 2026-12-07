@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   classifyProjectFile,
   isStyleHookDisabled,
-  resolvePrettierBinary,
+  resolvePrettierCommand,
 } from "./style-utils.mjs";
 import { handlePostToolUse } from "./format-on-edit.mjs";
 import { evaluateStopHook, parseGitStatusFiles } from "./check-style-on-stop.mjs";
@@ -66,7 +66,7 @@ test("handlePostToolUse invokes the right formatter for each area and respects g
     fileExists: () => true,
     resolveDotnet: () => "dotnet",
     resolveDart: () => ({ command: "fvm", prefixArgs: ["dart"] }),
-    resolvePrettier: () => "/path/to/prettier",
+    resolvePrettier: () => ({ command: process.execPath, prefixArgs: ["/path/to/prettier.cjs"] }),
     runCommand: (command, args, opts) => calls.push({ command, args, cwd: opts.cwd }),
   };
 
@@ -114,8 +114,9 @@ test("handlePostToolUse invokes the right formatter for each area and respects g
     baseOptions
   );
   assert.equal(jsResult.formatted, true);
-  assert.equal(calls[2].command, "/path/to/prettier");
+  assert.equal(calls[2].command, process.execPath);
   assert.deepEqual(calls[2].args, [
+    "/path/to/prettier.cjs",
     "--write",
     join(WORKSPACE_ROOT, "tests/cypress.config.js"),
   ]);
@@ -146,17 +147,21 @@ test("handlePostToolUse invokes the right formatter for each area and respects g
   );
 });
 
-test("parseGitStatusFiles extracts modified, untracked, and renamed files while skipping deletions", () => {
+test("parseGitStatusFiles handles porcelain -z records including non-ASCII, arrows, renames, and deletions", () => {
   const sample = [
     " M backend/Program.cs",
-    "?? frontend/lib/new_widget.dart",
-    "R  tests/old.cy.js -> tests/new.cy.js",
+    "?? frontend/lib/città_widget.dart",
+    "?? tests/arrow -> file.cy.js",
+    "R  tests/new.cy.js",
+    "tests/old.cy.js",
     " D backend/Deleted.cs",
-  ].join("\n");
+    "",
+  ].join("\0");
 
   assert.deepEqual(parseGitStatusFiles(sample), [
     "backend/Program.cs",
-    "frontend/lib/new_widget.dart",
+    "frontend/lib/città_widget.dart",
+    "tests/arrow -> file.cy.js",
     "tests/new.cy.js",
   ]);
 });
@@ -195,16 +200,18 @@ test("evaluateStopHook skips on continuationActive, non-normal termination, or o
   );
 });
 
-test("evaluateStopHook blocks stop with decision=continue when any area fails and allows when all pass", () => {
+test("evaluateStopHook passes --fatal-infos to dart analyze, deduplicates paths, and blocks stop on failure", () => {
   const payload = {
     workspacePaths: [WORKSPACE_ROOT],
     continuationActive: false,
     terminationReason: "NO_TOOL_CALL",
   };
 
+  const capturedCalls = [];
   const failingResult = evaluateStopHook(payload, {
     env: {},
     getChangedFiles: () => [
+      "backend/Program.cs",
       "backend/Program.cs",
       "frontend/lib/app.dart",
       "tests/cypress.config.js",
@@ -212,9 +219,10 @@ test("evaluateStopHook blocks stop with decision=continue when any area fails an
     fileExists: () => true,
     resolveDotnet: () => "dotnet",
     resolveDart: () => ({ command: "fvm", prefixArgs: ["dart"] }),
-    resolvePrettier: () => "prettier",
-    runCheck: (command, args) => {
-      if (command === "prettier") {
+    resolvePrettier: () => ({ command: process.execPath, prefixArgs: ["prettier.cjs"] }),
+    runCheck: (command, args, opts) => {
+      capturedCalls.push({ command, args, timeoutMs: opts.timeoutMs });
+      if (args.includes("prettier.cjs")) {
         return { ok: false, output: "Code style issues found in cypress.config.js" };
       }
       if (command === "fvm" && args.includes("analyze")) {
@@ -224,8 +232,30 @@ test("evaluateStopHook blocks stop with decision=continue when any area fails an
     },
   });
 
+  // Verify backend path was deduplicated
+  const dotnetCall = capturedCalls.find((call) => call.command === "dotnet");
+  assert.deepEqual(dotnetCall.args, [
+    "format",
+    "whitespace",
+    "--folder",
+    join(WORKSPACE_ROOT, "backend"),
+    "--verify-no-changes",
+    "--include",
+    "Program.cs",
+  ]);
+
+  // Verify dart analyze includes --fatal-infos
+  const analyzeCall = capturedCalls.find(
+    (call) => call.command === "fvm" && call.args.includes("analyze")
+  );
+  assert.ok(analyzeCall, "Expected dart analyze check to run");
+  assert.ok(
+    analyzeCall.args.includes("--fatal-infos"),
+    "Expected --fatal-infos flag on dart analyze"
+  );
+
   assert.equal(failingResult.decision, "continue");
-  assert.match(failingResult.reason, /Frontend lint \(dart analyze\)/);
+  assert.match(failingResult.reason, /Frontend lint \(dart analyze --fatal-infos\)/);
   assert.match(failingResult.reason, /Tests formatting \(prettier --check\)/);
 
   const passingResult = evaluateStopHook(payload, {
@@ -233,24 +263,62 @@ test("evaluateStopHook blocks stop with decision=continue when any area fails an
     getChangedFiles: () => ["backend/Program.cs", "tests/cypress.config.js"],
     fileExists: () => true,
     resolveDotnet: () => "dotnet",
-    resolvePrettier: () => "prettier",
+    resolvePrettier: () => ({ command: process.execPath, prefixArgs: ["prettier.cjs"] }),
     runCheck: () => ({ ok: true, output: "" }),
   });
 
   assert.deepEqual(passingResult, { decision: "allow" });
 });
 
-test("Prettier binary resolves locally in tests/node_modules and formats JS end-to-end", () => {
-  const prettier = resolvePrettierBinary(WORKSPACE_ROOT, process.env);
-  assert.ok(prettier, "Expected Prettier binary to be installed in tests/node_modules");
+test("evaluateStopHook stops scheduling checks once total timeout budget is exhausted", () => {
+  let fakeNow = 0;
+  let checksExecuted = 0;
+
+  const result = evaluateStopHook(
+    {
+      workspacePaths: [WORKSPACE_ROOT],
+      continuationActive: false,
+      terminationReason: "NO_TOOL_CALL",
+    },
+    {
+      env: {},
+      totalTimeoutMs: 5000,
+      now: () => fakeNow,
+      getChangedFiles: () => ["backend/Program.cs", "tests/cypress.config.js"],
+      fileExists: () => true,
+      resolveDotnet: () => "dotnet",
+      resolvePrettier: () => ({ command: process.execPath, prefixArgs: ["prettier.cjs"] }),
+      runCheck: () => {
+        checksExecuted += 1;
+        fakeNow += 4500;
+        return { ok: true, output: "" };
+      },
+    }
+  );
+
+  assert.equal(checksExecuted, 1);
+  assert.deepEqual(result, { decision: "allow" });
+});
+
+test("resolvePrettierCommand runs local prettier.cjs via Node and formats JS end-to-end", () => {
+  const prettierCmd = resolvePrettierCommand(WORKSPACE_ROOT, process.env);
+  assert.ok(prettierCmd, "Expected local Prettier command to resolve");
+  assert.equal(prettierCmd.command, process.execPath);
+  assert.match(prettierCmd.prefixArgs[0], /prettier\.cjs$/);
 
   const tempDir = mkdtempSync(join(tmpdir(), "style-hook-test-"));
   try {
     const sampleFile = join(tempDir, "sample.js");
     writeFileSync(sampleFile, 'const   greeting="hello"\n', "utf8");
     execFileSync(
-      prettier,
-      ["--config", join(WORKSPACE_ROOT, "tests/.prettierrc.json"), "--write", sampleFile],
+      prettierCmd.command,
+      [
+        ...prettierCmd.prefixArgs,
+        "--config",
+        join(WORKSPACE_ROOT, "tests/.prettierrc.json"),
+        "--write",
+        sampleFile,
+      ],
       { stdio: "ignore" }
     );
     assert.equal(readFileSync(sampleFile, "utf8"), "const greeting = 'hello';\n");

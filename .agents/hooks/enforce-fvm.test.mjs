@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
 
 import {
   evaluatePreToolUse,
@@ -84,6 +86,7 @@ test("does not rewrite flutter or dart inside quotes, arguments, paths, or comme
     "ls frontend/.dart_tool",
     "# flutter test",
     "dotnet build",
+    'grep flutter <<< "flutter"',
   ];
 
   for (const commandLine of unchangedCases) {
@@ -93,6 +96,39 @@ test("does not rewrite flutter or dart inside quotes, arguments, paths, or comme
       `Expected unchanged for: ${commandLine}`
     );
   }
+});
+
+test("does not rewrite lines inside heredoc bodies but still rewrites commands after heredoc", () => {
+  const heredocOnly = [
+    "cat <<EOF",
+    "flutter test",
+    "dart analyze",
+    "EOF",
+  ].join("\n");
+
+  assert.deepEqual(rewriteCommandLine(heredocOnly), {
+    commandLine: heredocOnly,
+    changed: false,
+  });
+
+  const heredocThenCommand = [
+    "cat <<-'END'",
+    "\tflutter test",
+    "\tdart analyze",
+    "\tEND",
+    "flutter --version",
+  ].join("\n");
+
+  assert.deepEqual(rewriteCommandLine(heredocThenCommand), {
+    commandLine: [
+      "cat <<-'END'",
+      "\tflutter test",
+      "\tdart analyze",
+      "\tEND",
+      "fvm flutter --version",
+    ].join("\n"),
+    changed: true,
+  });
 });
 
 test("evaluatePreToolUse emits overwrite only when changed and respects BypassSandbox", () => {
@@ -184,16 +220,25 @@ test("skips rewriting when DISABLE_FVM_HOOK is enabled or fvm is not installed",
   );
 });
 
-test("isExecutableInPath detects installed binaries and handles missing PATH", () => {
+test("isExecutableInPath detects executable files, ignores directories, and handles missing PATH", () => {
   assert.equal(isExecutableInPath("node", process.env), true);
   assert.equal(
     isExecutableInPath("definitely-not-a-real-binary-xyz", process.env),
     false
   );
   assert.equal(isExecutableInPath("node", { PATH: "" }), false);
+
+  const tempDir = mkdtempSync(join(tmpdir(), "fvm-path-test-"));
+  try {
+    // A directory named "fvm" in PATH must NOT be mistaken for an executable file
+    mkdirSync(join(tempDir, "fvm"));
+    assert.equal(isExecutableInPath("fvm", { PATH: tempDir }, "darwin"), false);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });
 
-test("CLI stdin/stdout contract matches Antigravity PreToolUse specification", () => {
+test("CLI stdin/stdout contract works hermetically across environments and handles malformed JSON", () => {
   const stdinPayload = JSON.stringify({
     hookEventName: "PreToolUse",
     toolCall: {
@@ -206,31 +251,55 @@ test("CLI stdin/stdout contract matches Antigravity PreToolUse specification", (
     stepIdx: 1,
   });
 
-  const rewrittenStdout = execFileSync(process.execPath, [HOOK_SCRIPT], {
-    input: stdinPayload,
-    encoding: "utf8",
-    env: { ...process.env, DISABLE_FVM_HOOK: "" },
-  });
+  const tempBinDir = mkdtempSync(join(tmpdir(), "fvm-mock-bin-"));
+  try {
+    const mockFvmPath = join(tempBinDir, "fvm");
+    writeFileSync(mockFvmPath, "#!/bin/sh\nexit 0\n", "utf8");
+    chmodSync(mockFvmPath, 0o755);
 
-  const rewritten = JSON.parse(rewrittenStdout);
-  assert.equal(rewritten.decision, "allow");
-  assert.deepEqual(rewritten.overwrite, {
-    CommandLine: "cd frontend && fvm dart analyze",
-  });
+    const mockEnv = {
+      ...process.env,
+      PATH: `${tempBinDir}${delimiter}${process.env.PATH ?? ""}`,
+      DISABLE_FVM_HOOK: "",
+    };
 
-  const disabledStdout = execFileSync(process.execPath, [HOOK_SCRIPT], {
-    input: stdinPayload,
-    encoding: "utf8",
-    env: { ...process.env, DISABLE_FVM_HOOK: "1" },
-  });
+    const rewrittenStdout = execFileSync(process.execPath, [HOOK_SCRIPT], {
+      input: stdinPayload,
+      encoding: "utf8",
+      env: mockEnv,
+    });
 
-  assert.deepEqual(JSON.parse(disabledStdout), { decision: "allow" });
+    const rewritten = JSON.parse(rewrittenStdout);
+    assert.equal(rewritten.decision, "allow");
+    assert.deepEqual(rewritten.overwrite, {
+      CommandLine: "cd frontend && fvm dart analyze",
+    });
 
-  const noFvmStdout = execFileSync(process.execPath, [HOOK_SCRIPT], {
-    input: stdinPayload,
-    encoding: "utf8",
-    env: { PATH: "/nonexistent-bin-dir" },
-  });
+    const disabledStdout = execFileSync(process.execPath, [HOOK_SCRIPT], {
+      input: stdinPayload,
+      encoding: "utf8",
+      env: { ...mockEnv, DISABLE_FVM_HOOK: "1" },
+    });
 
-  assert.deepEqual(JSON.parse(noFvmStdout), { decision: "allow" });
+    assert.deepEqual(JSON.parse(disabledStdout), { decision: "allow" });
+
+    const noFvmStdout = execFileSync(process.execPath, [HOOK_SCRIPT], {
+      input: stdinPayload,
+      encoding: "utf8",
+      env: { PATH: "/nonexistent-bin-dir" },
+    });
+
+    assert.deepEqual(JSON.parse(noFvmStdout), { decision: "allow" });
+
+    const malformedStdout = execFileSync(process.execPath, [HOOK_SCRIPT], {
+      input: "{not-valid-json",
+      encoding: "utf8",
+      env: mockEnv,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+
+    assert.deepEqual(JSON.parse(malformedStdout), { decision: "allow" });
+  } finally {
+    rmSync(tempBinDir, { recursive: true, force: true });
+  }
 });
