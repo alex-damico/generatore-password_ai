@@ -23,14 +23,17 @@ All code and tests are written in **English**, while end-user UI labels and stri
 - **Saved Services Screen:** `"Servizi Salvati"`, `"Nessun servizio salvato"`, `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`, `"Mostra password"`, `"Nascondi password"`, `"Copia"`, `"Elimina"`
 
 ### Flutter Web Semantics & Accessibility
-Flutter Web compiles UI onto a CanvasKit / WebGL canvas. In order for browser automation tools like Cypress to find and interact with form fields, buttons, and text, Flutter exposes an accessibility semantics tree in the DOM. 
+
+Flutter Web compiles UI onto a CanvasKit / WebGL canvas. In order for browser automation tools like Cypress to find and interact with form fields, buttons, and text, Flutter exposes an accessibility semantics tree in the DOM.
 
 A dedicated Cypress custom command (`cy.enableFlutterAccessibility()`) activates this mode at the beginning of tests by clicking `flt-semantics-placeholder`, ensuring that semantic elements (`role="button"`, `role="checkbox"`, and labeled inputs such as `"Lunghezza"`, `"Numero di Parole"`, `"Separatore"`, `"Nome Servizio"`, and `"Username"`) are ready in the DOM.
 
 ### SQLite Database Verification via MCP (`sqlite-db`)
+
 To verify that data saved or deleted through the Flutter Web UI is persisted accurately in SQLite (`backend/data/passwords.db`), Cypress Node tasks in `cypress.config.js` communicate directly with the project's local MCP server (`.agents/plugins/sqlite-db/server.mjs`) via JSON-RPC 2.0 over stdio (`cypress/support/sqliteMcpClient.js`).
 
 Exposed Cypress commands backed by MCP tasks:
+
 - `cy.mcpListTools()` — verifies the MCP handshake and exposed tools
 - `cy.mcpListTables()` — invokes `list_tables`
 - `cy.mcpDescribeTable(tableName)` — invokes `describe_table`
@@ -64,6 +67,7 @@ tests/
 ## Test Scenarios Covered
 
 ### Password Mode (`password-generator.cy.js`)
+
 1. **Custom Length with Numbers and Symbols:**
    - Selects `"Includi Numeri"` and `"Includi Simboli"`, types `20` into `"Lunghezza"`, and clicks `"Genera Password"`.
    - Asserts API request payload (`{ mode: "password", length: 20, number: true, symbol: true }`), generated password constraints, screen display/clipboard copy, and the `"Password copiata negli appunti!"` SnackBar.
@@ -82,6 +86,7 @@ tests/
    - Enters `300` into `"Lunghezza"`, asserts the `400 Bad Request` error message (`"Length must not exceed 256."`) is shown in the UI, then fixes length to `16` and verifies the error disappears.
 
 ### Passphrase Mode & Mode Switching (`passphrase-generator.cy.js`)
+
 1. **Default Passphrase Generation:**
    - Switches to `"Passphrase"`, verifies default states (`"Iniziali Maiuscole"` and `"Includi Numeri"` unchecked), generates a default 4-word lowercase hyphen-separated Italian passphrase, copies it, and verifies the confirmation SnackBar.
 2. **Custom Word Count & Custom Separator:**
@@ -100,6 +105,7 @@ tests/
    - Verifies switching between `"Passphrase"` and `"Password"` clears validation errors, keeps mode-specific inputs and `"Includi Numeri"` checkbox states independent, and updates the displayed result on screen.
 
 ### Saved Passwords & SQLite MCP Verification (`saved-passwords.cy.js`)
+
 1. **MCP Server Handshake, Schema & Empty State:**
    - Verifies the `sqlite-db` MCP server exposes `list_tables`, `describe_table`, `read_query`, and `write_query`, confirms `saved_passwords` matches the `AGENTS.md` schema, and validates `"Nessun servizio salvato"` in `"Servizi Salvati"` when the table is empty.
 2. **UI Save Validation & Zero Spurious DB Writes:**
@@ -123,6 +129,7 @@ tests/
 
 1. **Backend Running:**
    The .NET API backend must be running on port `5000`:
+
    ```bash
    dotnet run --project ../backend
    ```
@@ -140,23 +147,29 @@ tests/
 From the `tests/` directory:
 
 ### Run automated E2E tests (starts frontend and runs Cypress)
+
 ```bash
 npm run test:e2e
 ```
 
 ### Run Cypress headless against an already running frontend
+
 If the frontend is already running on `http://localhost:3000`:
+
 ```bash
 npm run cy:run
 ```
 
 ### Open Cypress Interactive Test Runner
+
 ```bash
 npm run cy:open
 ```
 
 ### Custom Frontend URL / Port
+
 You can override the target URL using the `CYPRESS_BASE_URL` environment variable:
+
 ```bash
 CYPRESS_BASE_URL=http://localhost:8080 npm run cy:run
 ```

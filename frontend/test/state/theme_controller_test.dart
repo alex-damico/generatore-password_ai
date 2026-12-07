@@ -17,15 +17,18 @@ void main() {
   });
 
   group('ThemeController', () {
-    test('defaults to ThemeMode.light when storage has no saved preference', () {
-      final storage = InMemoryThemeStorage();
-      final controller = ThemeController(storage: storage);
+    test(
+      'defaults to ThemeMode.light when storage has no saved preference',
+      () {
+        final storage = InMemoryThemeStorage();
+        final controller = ThemeController(storage: storage);
 
-      expect(controller.themeMode, ThemeMode.light);
-      expect(controller.isDarkMode, isFalse);
+        expect(controller.themeMode, ThemeMode.light);
+        expect(controller.isDarkMode, isFalse);
 
-      controller.dispose();
-    });
+        controller.dispose();
+      },
+    );
 
     test('restores ThemeMode.dark from storage on initialization', () {
       final storage = InMemoryThemeStorage(ThemeMode.dark);
@@ -37,25 +40,28 @@ void main() {
       controller.dispose();
     });
 
-    test('toggles theme mode in real time, notifies listeners, and persists', () {
-      final storage = InMemoryThemeStorage();
-      final controller = ThemeController(storage: storage);
-      var notificationCount = 0;
-      controller.addListener(() => notificationCount++);
+    test(
+      'toggles theme mode in real time, notifies listeners, and persists',
+      () {
+        final storage = InMemoryThemeStorage();
+        final controller = ThemeController(storage: storage);
+        var notificationCount = 0;
+        controller.addListener(() => notificationCount++);
 
-      controller.toggleTheme();
-      expect(controller.themeMode, ThemeMode.dark);
-      expect(controller.isDarkMode, isTrue);
-      expect(storage.readThemeMode(), ThemeMode.dark);
-      expect(notificationCount, 1);
+        controller.toggleTheme();
+        expect(controller.themeMode, ThemeMode.dark);
+        expect(controller.isDarkMode, isTrue);
+        expect(storage.readThemeMode(), ThemeMode.dark);
+        expect(notificationCount, 1);
 
-      controller.toggleTheme();
-      expect(controller.themeMode, ThemeMode.light);
-      expect(controller.isDarkMode, isFalse);
-      expect(storage.readThemeMode(), ThemeMode.light);
-      expect(notificationCount, 2);
+        controller.toggleTheme();
+        expect(controller.themeMode, ThemeMode.light);
+        expect(controller.isDarkMode, isFalse);
+        expect(storage.readThemeMode(), ThemeMode.light);
+        expect(notificationCount, 2);
 
-      controller.dispose();
-    });
+        controller.dispose();
+      },
+    );
   });
 }

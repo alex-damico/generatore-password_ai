@@ -44,10 +44,13 @@ Cypress.Commands.add('selectMode', (modeLabel) => {
  * @param {string} label - e.g. "Lunghezza", "Numero di Parole", "Separatore"
  */
 Cypress.Commands.add('getInputField', (label) => {
-  return cy.get('flt-semantics-host input', { timeout: 10000 }).filter((_, el) => {
-    const ariaLabel = el.getAttribute('aria-label') || '';
-    return ariaLabel === label || ariaLabel.startsWith(`${label}\n`);
-  }).first();
+  return cy
+    .get('flt-semantics-host input', { timeout: 10000 })
+    .filter((_, el) => {
+      const ariaLabel = el.getAttribute('aria-label') || '';
+      return ariaLabel === label || ariaLabel.startsWith(`${label}\n`);
+    })
+    .first();
 });
 
 /**
@@ -63,9 +66,7 @@ Cypress.Commands.add('setInputField', (label, value) => {
   cy.getInputField(label)
     .should('exist')
     .then(($input) => {
-      cy.wrap($input)
-        .click({ force: true })
-        .clear({ force: true });
+      cy.wrap($input).click({ force: true }).clear({ force: true });
 
       if (stringValue.length > 0) {
         cy.wrap($input).type(stringValue, {
@@ -112,14 +113,19 @@ Cypress.Commands.add('setSeparator', (separator) => {
  */
 Cypress.Commands.add('toggleCheckbox', (label, targetState) => {
   const expectedCheckedAttr = targetState ? 'true' : 'false';
-  cy.get(`flt-semantics[role="checkbox"][aria-label="${label}"]`, { timeout: 10000 }).then(($checkbox) => {
-    const isCurrentlyChecked = $checkbox.attr('aria-checked') === 'true';
-    if (isCurrentlyChecked !== targetState) {
-      cy.wrap($checkbox).click({ force: true });
+  cy.get(`flt-semantics[role="checkbox"][aria-label="${label}"]`, { timeout: 10000 }).then(
+    ($checkbox) => {
+      const isCurrentlyChecked = $checkbox.attr('aria-checked') === 'true';
+      if (isCurrentlyChecked !== targetState) {
+        cy.wrap($checkbox).click({ force: true });
+      }
     }
-  });
-  cy.get(`flt-semantics[role="checkbox"][aria-label="${label}"]`)
-    .should('have.attr', 'aria-checked', expectedCheckedAttr);
+  );
+  cy.get(`flt-semantics[role="checkbox"][aria-label="${label}"]`).should(
+    'have.attr',
+    'aria-checked',
+    expectedCheckedAttr
+  );
 });
 
 /**
@@ -288,10 +294,8 @@ Cypress.Commands.add('assertUiTextVisible', (expectedText) => {
       (el.getAttribute('aria-label') || '').includes(expectedText)
     );
     const matchesTextContent = $host.text().includes(expectedText);
-    expect(
-      matchesAriaLabel || matchesTextContent,
-      `expected "${expectedText}" to be visible in UI`
-    ).to.be.true;
+    expect(matchesAriaLabel || matchesTextContent, `expected "${expectedText}" to be visible in UI`)
+      .to.be.true;
   });
 });
 

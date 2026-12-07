@@ -18,9 +18,7 @@ function resolveMcpServerPath() {
 
   const serverPath = candidates.find((candidate) => fs.existsSync(candidate));
   if (!serverPath) {
-    throw new Error(
-      `sqlite-db MCP server not found. Checked: ${candidates.join(', ')}`
-    );
+    throw new Error(`sqlite-db MCP server not found. Checked: ${candidates.join(', ')}`);
   }
 
   return serverPath;

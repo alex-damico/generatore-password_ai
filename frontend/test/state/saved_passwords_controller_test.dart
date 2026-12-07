@@ -107,105 +107,114 @@ void main() {
       controller.dispose();
     });
 
-    test('saves trimmed serviceName and username and sets success feedback', () async {
-      final service = _FakeSavedPasswordService();
-      final controller = SavedPasswordsController(service: service);
+    test(
+      'saves trimmed serviceName and username and sets success feedback',
+      () async {
+        final service = _FakeSavedPasswordService();
+        final controller = SavedPasswordsController(service: service);
 
-      final result = await controller.savePassword(
-        serviceName: '  GitHub  ',
-        username: '  mario.rossi  ',
-        password: 'Ab1!Cd2@Ef3#Gh4\$',
-      );
-
-      expect(result, isTrue);
-      expect(controller.saveSuccessMessage, AppStrings.passwordSavedMessage);
-      expect(controller.saveErrorMessage, isNull);
-      expect(service.saveCalls, [
-        const SavePasswordRequest(
-          serviceName: 'GitHub',
-          username: 'mario.rossi',
+        final result = await controller.savePassword(
+          serviceName: '  GitHub  ',
+          username: '  mario.rossi  ',
           password: 'Ab1!Cd2@Ef3#Gh4\$',
-        ),
-      ]);
-      expect(controller.items, hasLength(1));
+        );
 
-      controller.dispose();
-    });
-
-    test('loads list, fetches detail on selection, and masks password by default', () async {
-      final service = _FakeSavedPasswordService()
-        ..stored = const [
-          SavedPassword(
-            id: 2,
+        expect(result, isTrue);
+        expect(controller.saveSuccessMessage, AppStrings.passwordSavedMessage);
+        expect(controller.saveErrorMessage, isNull);
+        expect(service.saveCalls, [
+          const SavePasswordRequest(
             serviceName: 'GitHub',
             username: 'mario.rossi',
-            password: 'SecretGitHubPassword!',
-            createdAt: '2026-12-06T11:30:00Z',
+            password: 'Ab1!Cd2@Ef3#Gh4\$',
           ),
-          SavedPassword(
-            id: 1,
-            serviceName: 'Gmail',
-            username: 'mario@example.com',
-            password: 'SecretGmailPassword!',
-            createdAt: '2026-12-06T11:00:00Z',
-          ),
-        ];
-      final controller = SavedPasswordsController(service: service);
+        ]);
+        expect(controller.items, hasLength(1));
 
-      await controller.loadSavedPasswords();
-      expect(controller.items, hasLength(2));
+        controller.dispose();
+      },
+    );
 
-      await controller.toggleSelectItem(2);
-      expect(service.fetchByIdCalls, [2]);
-      expect(controller.selectedItemId, 2);
-      expect(controller.selectedDetail?.serviceName, 'GitHub');
-      expect(controller.isSelectedPasswordVisible, isFalse);
+    test(
+      'loads list, fetches detail on selection, and masks password by default',
+      () async {
+        final service = _FakeSavedPasswordService()
+          ..stored = const [
+            SavedPassword(
+              id: 2,
+              serviceName: 'GitHub',
+              username: 'mario.rossi',
+              password: 'SecretGitHubPassword!',
+              createdAt: '2026-12-06T11:30:00Z',
+            ),
+            SavedPassword(
+              id: 1,
+              serviceName: 'Gmail',
+              username: 'mario@example.com',
+              password: 'SecretGmailPassword!',
+              createdAt: '2026-12-06T11:00:00Z',
+            ),
+          ];
+        final controller = SavedPasswordsController(service: service);
 
-      controller.toggleSelectedPasswordVisibility();
-      expect(controller.isSelectedPasswordVisible, isTrue);
+        await controller.loadSavedPasswords();
+        expect(controller.items, hasLength(2));
 
-      // Selecting another item resets visibility back to masked.
-      await controller.toggleSelectItem(1);
-      expect(service.fetchByIdCalls, [2, 1]);
-      expect(controller.selectedItemId, 1);
-      expect(controller.selectedDetail?.serviceName, 'Gmail');
-      expect(controller.isSelectedPasswordVisible, isFalse);
+        await controller.toggleSelectItem(2);
+        expect(service.fetchByIdCalls, [2]);
+        expect(controller.selectedItemId, 2);
+        expect(controller.selectedDetail?.serviceName, 'GitHub');
+        expect(controller.isSelectedPasswordVisible, isFalse);
 
-      // Clicking selected item again collapses it.
-      await controller.toggleSelectItem(1);
-      expect(controller.selectedItemId, isNull);
-      expect(controller.selectedDetail, isNull);
+        controller.toggleSelectedPasswordVisibility();
+        expect(controller.isSelectedPasswordVisible, isTrue);
 
-      controller.dispose();
-    });
+        // Selecting another item resets visibility back to masked.
+        await controller.toggleSelectItem(1);
+        expect(service.fetchByIdCalls, [2, 1]);
+        expect(controller.selectedItemId, 1);
+        expect(controller.selectedDetail?.serviceName, 'Gmail');
+        expect(controller.isSelectedPasswordVisible, isFalse);
 
-    test('deletes item, clears selection, and disposes owned service', () async {
-      final service = _FakeSavedPasswordService()
-        ..stored = const [
-          SavedPassword(
-            id: 5,
-            serviceName: 'GitHub',
-            username: 'mario.rossi',
-            password: 'Secret!',
-            createdAt: '2026-12-06T11:00:00Z',
-          ),
-        ];
-      final controller = SavedPasswordsController(
-        service: service,
-        ownsService: true,
-      );
+        // Clicking selected item again collapses it.
+        await controller.toggleSelectItem(1);
+        expect(controller.selectedItemId, isNull);
+        expect(controller.selectedDetail, isNull);
 
-      await controller.loadSavedPasswords();
-      await controller.toggleSelectItem(5);
+        controller.dispose();
+      },
+    );
 
-      final deleted = await controller.deleteSavedPassword(5);
-      expect(deleted, isTrue);
-      expect(service.deleteCalls, [5]);
-      expect(controller.items, isEmpty);
-      expect(controller.selectedItemId, isNull);
+    test(
+      'deletes item, clears selection, and disposes owned service',
+      () async {
+        final service = _FakeSavedPasswordService()
+          ..stored = const [
+            SavedPassword(
+              id: 5,
+              serviceName: 'GitHub',
+              username: 'mario.rossi',
+              password: 'Secret!',
+              createdAt: '2026-12-06T11:00:00Z',
+            ),
+          ];
+        final controller = SavedPasswordsController(
+          service: service,
+          ownsService: true,
+        );
 
-      controller.dispose();
-      expect(service.disposed, isTrue);
-    });
+        await controller.loadSavedPasswords();
+        await controller.toggleSelectItem(5);
+
+        final deleted = await controller.deleteSavedPassword(5);
+        expect(deleted, isTrue);
+        expect(service.deleteCalls, [5]);
+        expect(controller.items, isEmpty);
+        expect(controller.selectedItemId, isNull);
+
+        controller.dispose();
+        expect(service.disposed, isTrue);
+      },
+    );
   });
 }

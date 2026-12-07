@@ -66,10 +66,16 @@ describe('Password Mode E2E Tests', () => {
     // Copy button is hidden before a password is generated, and both checkboxes are checked by default
     cy.contains('flt-semantics[role="button"]', 'Copia password').should('not.exist');
     cy.getInputField('Lunghezza').should('exist');
-    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Numeri"]')
-      .should('have.attr', 'aria-checked', 'true');
-    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Simboli"]')
-      .should('have.attr', 'aria-checked', 'true');
+    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Numeri"]').should(
+      'have.attr',
+      'aria-checked',
+      'true'
+    );
+    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Simboli"]').should(
+      'have.attr',
+      'aria-checked',
+      'true'
+    );
 
     // Click 'Genera Password' directly
     cy.clickGeneratePassword();

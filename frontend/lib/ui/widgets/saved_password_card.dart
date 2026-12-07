@@ -117,10 +117,7 @@ class SavedPasswordCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     formatCreatedAt(item.createdAt),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colors.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 12, color: colors.textSecondary),
                   ),
                   const SizedBox(width: 8),
                   Icon(

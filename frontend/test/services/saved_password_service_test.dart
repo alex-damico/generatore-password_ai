@@ -56,10 +56,7 @@ void main() {
           request.url.toString(),
           'http://localhost:5000/saved-passwords/42',
         );
-        return http.Response(
-          jsonEncode({...sampleItemJson, 'id': 42}),
-          200,
-        );
+        return http.Response(jsonEncode({...sampleItemJson, 'id': 42}), 200);
       });
 
       final service = HttpSavedPasswordService(client: client);
@@ -89,27 +86,36 @@ void main() {
       );
     });
 
-    test('save sends POST payload and returns created item on HTTP 201', () async {
-      const requestPayload = SavePasswordRequest(
-        serviceName: 'GitHub',
-        username: 'mario.rossi',
-        password: 'Ab1!Cd2@Ef3#Gh4\$',
-      );
+    test(
+      'save sends POST payload and returns created item on HTTP 201',
+      () async {
+        const requestPayload = SavePasswordRequest(
+          serviceName: 'GitHub',
+          username: 'mario.rossi',
+          password: 'Ab1!Cd2@Ef3#Gh4\$',
+        );
 
-      final client = MockClient((request) async {
-        expect(request.method, 'POST');
-        expect(request.url.toString(), 'http://localhost:5000/saved-passwords');
-        expect(request.headers['Content-Type'], startsWith('application/json'));
-        expect(jsonDecode(request.body), requestPayload.toJson());
-        return http.Response(jsonEncode(sampleItemJson), 201);
-      });
+        final client = MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(
+            request.url.toString(),
+            'http://localhost:5000/saved-passwords',
+          );
+          expect(
+            request.headers['Content-Type'],
+            startsWith('application/json'),
+          );
+          expect(jsonDecode(request.body), requestPayload.toJson());
+          return http.Response(jsonEncode(sampleItemJson), 201);
+        });
 
-      final service = HttpSavedPasswordService(client: client);
-      final created = await service.save(requestPayload);
+        final service = HttpSavedPasswordService(client: client);
+        final created = await service.save(requestPayload);
 
-      expect(created.id, 1);
-      expect(created.serviceName, 'GitHub');
-    });
+        expect(created.id, 1);
+        expect(created.serviceName, 'GitHub');
+      },
+    );
 
     test('save surfaces backend 400 validation error', () async {
       final client = MockClient((_) async {

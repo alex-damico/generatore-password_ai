@@ -32,10 +32,16 @@ describe('Passphrase Mode and Mode Switching E2E Tests', () => {
     cy.contains('flt-semantics[role="button"]', 'Copia password').should('not.exist');
     cy.getInputField('Numero di Parole').should('exist');
     cy.getInputField('Separatore').should('exist');
-    cy.get('flt-semantics[role="checkbox"][aria-label="Iniziali Maiuscole"]')
-      .should('have.attr', 'aria-checked', 'false');
-    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Numeri"]')
-      .should('have.attr', 'aria-checked', 'false');
+    cy.get('flt-semantics[role="checkbox"][aria-label="Iniziali Maiuscole"]').should(
+      'have.attr',
+      'aria-checked',
+      'false'
+    );
+    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Numeri"]').should(
+      'have.attr',
+      'aria-checked',
+      'false'
+    );
 
     // Generate passphrase with defaults
     cy.clickGeneratePassword();
@@ -174,7 +180,10 @@ describe('Passphrase Mode and Mode Switching E2E Tests', () => {
 
       expect(words).to.have.length(targetWordCount);
       words.forEach((word) => {
-        expect(word).to.match(capitalizedWordPattern, 'each word must start with an uppercase letter');
+        expect(word).to.match(
+          capitalizedWordPattern,
+          'each word must start with an uppercase letter'
+        );
       });
       cy.assertDisplayedPassword(generatedPassphrase);
     });
@@ -327,10 +336,16 @@ describe('Passphrase Mode and Mode Switching E2E Tests', () => {
     cy.assertErrorNotPresent(wordCountError);
 
     cy.getInputField('Lunghezza').should('exist');
-    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Numeri"]')
-      .should('have.attr', 'aria-checked', 'true');
-    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Simboli"]')
-      .should('have.attr', 'aria-checked', 'true');
+    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Numeri"]').should(
+      'have.attr',
+      'aria-checked',
+      'true'
+    );
+    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Simboli"]').should(
+      'have.attr',
+      'aria-checked',
+      'true'
+    );
 
     // Generate with untouched Password defaults to confirm length=16 is intact, then customize
     cy.clickGeneratePassword();
@@ -362,10 +377,16 @@ describe('Passphrase Mode and Mode Switching E2E Tests', () => {
 
     // Switch back to Passphrase mode: previous Passphrase state should still be preserved
     cy.selectMode('Passphrase');
-    cy.get('flt-semantics[role="checkbox"][aria-label="Iniziali Maiuscole"]')
-      .should('have.attr', 'aria-checked', 'true');
-    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Numeri"]')
-      .should('have.attr', 'aria-checked', 'true');
+    cy.get('flt-semantics[role="checkbox"][aria-label="Iniziali Maiuscole"]').should(
+      'have.attr',
+      'aria-checked',
+      'true'
+    );
+    cy.get('flt-semantics[role="checkbox"][aria-label="Includi Numeri"]').should(
+      'have.attr',
+      'aria-checked',
+      'true'
+    );
 
     // Submitting without editing confirms wordCount=1 and separator="_" were preserved
     cy.clickGeneratePassword();

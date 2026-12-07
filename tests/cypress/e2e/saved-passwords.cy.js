@@ -322,7 +322,9 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     // 4. Open "GitHub" detail via GET /saved-passwords/{id} and verify all detail fields & masked password
     cy.clickSavedService('GitHub', 'mario.rossi');
     cy.wait('@getSavedPasswordDetailRequest').then((detailInterception) => {
-      expect(detailInterception.request.url).to.match(new RegExp(`/saved-passwords/${firstSaved.id}$`));
+      expect(detailInterception.request.url).to.match(
+        new RegExp(`/saved-passwords/${firstSaved.id}$`)
+      );
       expect(detailInterception.response.statusCode).to.equal(200);
       expect(detailInterception.response.body).to.deep.equal(firstSaved);
 

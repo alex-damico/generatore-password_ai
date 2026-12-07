@@ -69,7 +69,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ab1!Cd2@Ef3#Gh4\$'), findsOneWidget);
 
-      await tester.ensureVisible(find.widgetWithText(TextField, 'Nome Servizio'));
+      await tester.ensureVisible(
+        find.widgetWithText(TextField, 'Nome Servizio'),
+      );
       await tester.enterText(
         find.widgetWithText(TextField, 'Nome Servizio'),
         'GitHub',
@@ -148,10 +150,7 @@ void main() {
 
       final savedClient = MockClient((request) async {
         if (request.method == 'GET' && request.url.path == '/saved-passwords') {
-          return http.Response(
-            jsonEncode(deleteRequested ? [] : [entry]),
-            200,
-          );
+          return http.Response(jsonEncode(deleteRequested ? [] : [entry]), 200);
         }
         if (request.method == 'GET' &&
             request.url.path == '/saved-passwords/10') {
@@ -240,7 +239,8 @@ void main() {
         };
 
         final savedClient = MockClient((request) async {
-          if (request.method == 'GET' && request.url.path == '/saved-passwords') {
+          if (request.method == 'GET' &&
+              request.url.path == '/saved-passwords') {
             return http.Response(jsonEncode([entry]), 200);
           }
           if (request.method == 'GET' &&
