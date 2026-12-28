@@ -105,14 +105,22 @@ app.MapPost("/genera-password", (GeneratePasswordRequest? request) =>
 .Produces<GeneratePasswordResponse>(StatusCodes.Status200OK)
 .Produces(StatusCodes.Status400BadRequest);
 
-app.MapGet("/saved-passwords", async (SavedPasswordRepository repository, CancellationToken cancellationToken) =>
+app.MapGet("/saved-passwords", async (string? search, SavedPasswordRepository repository, CancellationToken cancellationToken) =>
 {
-    var items = await repository.GetAllAsync(cancellationToken);
+    string? trimmedSearch = search?.Trim();
+    if (!string.IsNullOrEmpty(trimmedSearch) && trimmedSearch.Length > SavedPasswordRepository.MaxSearchLength)
+    {
+        return Results.BadRequest(new ErrorResponse(
+            $"Search query must not exceed {SavedPasswordRepository.MaxSearchLength} characters."));
+    }
+
+    var items = await repository.GetAllAsync(trimmedSearch, cancellationToken);
     return Results.Ok(items);
 })
 .WithName("GetSavedPasswords")
-.WithSummary("List all saved passwords ordered from most recent to oldest")
-.Produces<IReadOnlyList<SavedPasswordResponse>>(StatusCodes.Status200OK);
+.WithSummary("List saved passwords ordered from most recent to oldest, with optional search filtering by service name or username")
+.Produces<IReadOnlyList<SavedPasswordResponse>>(StatusCodes.Status200OK)
+.Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
 
 app.MapGet("/saved-passwords/{id:long}", async (long id, SavedPasswordRepository repository, CancellationToken cancellationToken) =>
 {

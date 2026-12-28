@@ -28,6 +28,32 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     cy.enableFlutterAccessibility();
   };
 
+  const interceptSavedPasswordsSearch = (expectedSearch, alias) => {
+    cy.intercept('GET', /\/saved-passwords\?/, (req) => {
+      const searchParam = new URL(req.url).searchParams.get('search');
+      if (searchParam === expectedSearch) {
+        req.alias = alias;
+      }
+    });
+  };
+
+  const saveServiceViaUi = (serviceName, username, onSaved) => {
+    cy.clickGeneratePassword();
+    cy.wait('@generatePasswordRequest').then((genInterception) => {
+      expect(genInterception.response.statusCode).to.equal(200);
+      cy.setServiceName(serviceName);
+      cy.setUsername(username);
+      cy.clickSavePassword();
+
+      cy.wait('@savePasswordRequest').then((saveInterception) => {
+        expect(saveInterception.response.statusCode).to.equal(201);
+        if (onSaved) {
+          onSaved(saveInterception.response.body);
+        }
+      });
+    });
+  };
+
   before(() => {
     // Snapshot any pre-existing records via sqlite-db MCP so user data is restored after tests
     cy.mcpReadQuery(
@@ -58,8 +84,8 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
 
     // Intercept backend API requests triggered by the frontend
     cy.intercept('POST', '**/genera-password').as('generatePasswordRequest');
-    cy.intercept('GET', '**/saved-passwords').as('getSavedPasswordsRequest');
-    cy.intercept('GET', '**/saved-passwords/*').as('getSavedPasswordDetailRequest');
+    cy.intercept('GET', /\/saved-passwords$/).as('getSavedPasswordsRequest');
+    cy.intercept('GET', /\/saved-passwords\/\d+$/).as('getSavedPasswordDetailRequest');
     cy.intercept('POST', '**/saved-passwords').as('savePasswordRequest');
     cy.intercept('DELETE', '**/saved-passwords/*').as('deleteSavedPasswordRequest');
 
@@ -523,5 +549,223 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     cy.mcpReadQuery('SELECT COUNT(*) AS total FROM saved_passwords;').then((result) => {
       expect(result.rows[0].total).to.equal(0);
     });
+  });
+
+  it('filters saved services by service name and username (case-insensitive partial match), opens detail, and resets with "Pulisci ricerca"', () => {
+    let githubSaved;
+    let gitlabSaved;
+
+    // 1. Save two distinct services through the UI
+    saveServiceViaUi('GitHub', 'mario.rossi', (created) => {
+      githubSaved = created;
+    });
+    saveServiceViaUi('GitLab', 'anna.bianchi', (created) => {
+      gitlabSaved = created;
+    });
+
+    // 2. Navigate to "Servizi Salvati" and verify clear action is hidden while search is empty
+    cy.navigateTo('Servizi Salvati');
+    cy.wait('@getSavedPasswordsRequest').then((interception) => {
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.have.length(2);
+    });
+
+    cy.getInputField('Cerca servizio').should('exist');
+    cy.assertUiTextNotPresent('Pulisci ricerca');
+    cy.assertUiTextVisible('GitHub');
+    cy.assertUiTextVisible('GitLab');
+
+    // 3. Search by partial case-insensitive service name ("HUB" -> matches "GitHub" only)
+    interceptSavedPasswordsSearch('HUB', 'searchByServiceRequest');
+    cy.setSearchQuery('HUB');
+
+    cy.wait('@searchByServiceRequest').then((interception) => {
+      expect(new URL(interception.request.url).searchParams.get('search')).to.equal('HUB');
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.have.length(1);
+      expect(interception.response.body[0].id).to.equal(githubSaved.id);
+      expect(interception.response.body[0].serviceName).to.equal('GitHub');
+    });
+
+    cy.assertUiTextVisible('Pulisci ricerca');
+    cy.assertUiTextVisible('GitHub');
+    cy.assertUiTextVisible('mario.rossi');
+    cy.assertUiTextNotPresent('GitLab');
+    cy.assertUiTextNotPresent('anna.bianchi');
+
+    // 4. Search by partial case-insensitive username ("BIANCHI" -> matches "GitLab" / "anna.bianchi")
+    interceptSavedPasswordsSearch('BIANCHI', 'searchByUsernameRequest');
+    cy.setSearchQuery('BIANCHI');
+
+    cy.wait('@searchByUsernameRequest').then((interception) => {
+      expect(new URL(interception.request.url).searchParams.get('search')).to.equal('BIANCHI');
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.have.length(1);
+      expect(interception.response.body[0].id).to.equal(gitlabSaved.id);
+      expect(interception.response.body[0].username).to.equal('anna.bianchi');
+    });
+
+    cy.assertUiTextVisible('Pulisci ricerca');
+    cy.assertUiTextVisible('GitLab');
+    cy.assertUiTextVisible('anna.bianchi');
+    cy.assertUiTextNotPresent('GitHub');
+    cy.assertUiTextNotPresent('mario.rossi');
+
+    // 5. Open filtered service detail via GET /saved-passwords/{id}
+    cy.clickSavedService('GitLab', 'anna.bianchi');
+    cy.wait('@getSavedPasswordDetailRequest').then((detailInterception) => {
+      expect(detailInterception.request.url).to.match(
+        new RegExp(`/saved-passwords/${gitlabSaved.id}$`)
+      );
+      expect(detailInterception.response.statusCode).to.equal(200);
+      expect(detailInterception.response.body).to.deep.equal(gitlabSaved);
+
+      cy.assertUiTextVisible('Nome Servizio');
+      cy.assertUiTextVisible('Username');
+      cy.assertUiTextVisible('Password');
+      cy.assertUiTextVisible('Creata il');
+      cy.assertUiTextVisible(maskedPasswordPlaceholder);
+      cy.assertUiTextNotPresent(gitlabSaved.password);
+
+      cy.clickButtonByExactLabel('Mostra password');
+      cy.assertUiTextVisible(gitlabSaved.password);
+    });
+
+    // 6. Click "Pulisci ricerca" and verify unfiltered GET /saved-passwords restores all services
+    cy.intercept('GET', /\/saved-passwords$/).as('clearSearchRequest');
+    cy.clickClearSearch();
+
+    cy.wait('@clearSearchRequest').then((clearInterception) => {
+      expect(new URL(clearInterception.request.url).search).to.equal('');
+      expect(clearInterception.response.statusCode).to.equal(200);
+      expect(clearInterception.response.body).to.have.length(2);
+    });
+
+    cy.assertUiTextNotPresent('Pulisci ricerca');
+    cy.assertUiTextVisible('GitHub');
+    cy.assertUiTextVisible('mario.rossi');
+    cy.assertUiTextVisible('GitLab');
+    cy.assertUiTextVisible('anna.bianchi');
+  });
+
+  it('shows "Nessun risultato trovato" for unmatched queries and properly escapes SQL LIKE wildcards (% and _)', () => {
+    // 1. Save two services whose names and usernames do not contain SQL LIKE wildcards
+    saveServiceViaUi('GitHub', 'mario.rossi');
+    saveServiceViaUi('Stripe', 'billing@example.com');
+
+    // 2. Navigate to "Servizi Salvati"
+    cy.navigateTo('Servizi Salvati');
+    cy.wait('@getSavedPasswordsRequest').then((interception) => {
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.have.length(2);
+    });
+
+    // 3. Search for a non-existent query and verify filtered empty state
+    interceptSavedPasswordsSearch('ServizioInesistente999', 'searchNoResultsRequest');
+    cy.setSearchQuery('ServizioInesistente999');
+
+    cy.wait('@searchNoResultsRequest').then((interception) => {
+      expect(new URL(interception.request.url).searchParams.get('search')).to.equal(
+        'ServizioInesistente999'
+      );
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.deep.equal([]);
+    });
+
+    cy.assertUiTextVisible('Nessun risultato trovato');
+    cy.assertUiTextNotPresent('Nessun servizio salvato');
+    cy.assertUiTextVisible('Pulisci ricerca');
+    cy.assertUiTextNotPresent('GitHub');
+    cy.assertUiTextNotPresent('Stripe');
+
+    // 4. Search "%" to verify SQL LIKE wildcard escaping does not match all rows
+    interceptSavedPasswordsSearch('%', 'searchPercentWildcardRequest');
+    cy.setSearchQuery('%');
+
+    cy.wait('@searchPercentWildcardRequest').then((interception) => {
+      expect(new URL(interception.request.url).searchParams.get('search')).to.equal('%');
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.deep.equal([]);
+    });
+
+    cy.assertUiTextVisible('Nessun risultato trovato');
+    cy.assertUiTextNotPresent('Nessun servizio salvato');
+    cy.assertUiTextNotPresent('GitHub');
+    cy.assertUiTextNotPresent('Stripe');
+
+    // 5. Search "_" to verify single-character SQL LIKE wildcard is also escaped
+    interceptSavedPasswordsSearch('_', 'searchUnderscoreWildcardRequest');
+    cy.setSearchQuery('_');
+
+    cy.wait('@searchUnderscoreWildcardRequest').then((interception) => {
+      expect(new URL(interception.request.url).searchParams.get('search')).to.equal('_');
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.deep.equal([]);
+    });
+
+    cy.assertUiTextVisible('Nessun risultato trovato');
+    cy.assertUiTextNotPresent('Nessun servizio salvato');
+    cy.assertUiTextNotPresent('GitHub');
+    cy.assertUiTextNotPresent('Stripe');
+
+    // 6. Reset search and confirm saved services reappear
+    cy.intercept('GET', /\/saved-passwords$/).as('clearWildcardSearchRequest');
+    cy.clickClearSearch();
+
+    cy.wait('@clearWildcardSearchRequest').then((clearInterception) => {
+      expect(new URL(clearInterception.request.url).search).to.equal('');
+      expect(clearInterception.response.statusCode).to.equal(200);
+      expect(clearInterception.response.body).to.have.length(2);
+    });
+
+    cy.assertUiTextNotPresent('Nessun risultato trovato');
+    cy.assertUiTextNotPresent('Pulisci ricerca');
+    cy.assertUiTextVisible('GitHub');
+    cy.assertUiTextVisible('Stripe');
+  });
+
+  it('displays backend 400 validation error when search exceeds 100 characters and recovers on "Pulisci ricerca"', () => {
+    const oversizedSearch = 'A'.repeat(101);
+    const expectedBackendError = 'Search query must not exceed 100 characters.';
+
+    // 1. Save a service and navigate to "Servizi Salvati"
+    saveServiceViaUi('GitHub', 'mario.rossi');
+
+    cy.navigateTo('Servizi Salvati');
+    cy.wait('@getSavedPasswordsRequest').then((interception) => {
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.have.length(1);
+    });
+
+    // 2. Enter a 101-character search query and verify 400 Bad Request banner in UI
+    interceptSavedPasswordsSearch(oversizedSearch, 'oversizedSearchRequest');
+    cy.setSearchQuery(oversizedSearch);
+
+    cy.wait('@oversizedSearchRequest').then((interception) => {
+      expect(new URL(interception.request.url).searchParams.get('search')).to.equal(
+        oversizedSearch
+      );
+      expect(interception.response.statusCode).to.equal(400);
+      expect(interception.response.body.error).to.equal(expectedBackendError);
+    });
+
+    cy.assertErrorVisible(expectedBackendError);
+    cy.assertUiTextVisible('Pulisci ricerca');
+
+    // 3. Click "Pulisci ricerca" and confirm error clears and list is restored
+    cy.intercept('GET', /\/saved-passwords$/).as('recoverSearchRequest');
+    cy.clickClearSearch();
+
+    cy.wait('@recoverSearchRequest').then((clearInterception) => {
+      expect(new URL(clearInterception.request.url).search).to.equal('');
+      expect(clearInterception.response.statusCode).to.equal(200);
+      expect(clearInterception.response.body).to.have.length(1);
+      expect(clearInterception.response.body[0].serviceName).to.equal('GitHub');
+    });
+
+    cy.assertErrorNotPresent(expectedBackendError);
+    cy.assertUiTextNotPresent('Pulisci ricerca');
+    cy.assertUiTextVisible('GitHub');
+    cy.assertUiTextVisible('mario.rossi');
   });
 });

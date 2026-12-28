@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/constants/app_strings.dart';
 import 'package:frontend/models/saved_password.dart';
@@ -7,17 +9,33 @@ import 'package:frontend/state/saved_passwords_controller.dart';
 class _FakeSavedPasswordService implements SavedPasswordService {
   List<SavedPassword> stored = [];
   SavedPasswordException? nextError;
+  Future<List<SavedPassword>> Function(String? search)? onFetchAll;
+  final List<String?> fetchAllCalls = [];
   final List<SavePasswordRequest> saveCalls = [];
   final List<int> fetchByIdCalls = [];
   final List<int> deleteCalls = [];
   bool disposed = false;
 
   @override
-  Future<List<SavedPassword>> fetchAll() async {
+  Future<List<SavedPassword>> fetchAll({String? search}) async {
+    fetchAllCalls.add(search);
+    if (onFetchAll != null) {
+      return onFetchAll!(search);
+    }
     if (nextError != null) {
       throw nextError!;
     }
-    return List<SavedPassword>.from(stored);
+    if (search == null || search.trim().isEmpty) {
+      return List<SavedPassword>.from(stored);
+    }
+    final normalized = search.trim().toLowerCase();
+    return stored
+        .where(
+          (item) =>
+              item.serviceName.toLowerCase().contains(normalized) ||
+              item.username.toLowerCase().contains(normalized),
+        )
+        .toList();
   }
 
   @override
@@ -214,6 +232,207 @@ void main() {
 
         controller.dispose();
         expect(service.disposed, isTrue);
+      },
+    );
+
+    test(
+      'searches saved passwords, preserves query on reload, and clears search',
+      () async {
+        final service = _FakeSavedPasswordService()
+          ..stored = const [
+            SavedPassword(
+              id: 2,
+              serviceName: 'GitHub',
+              username: 'mario.rossi',
+              password: 'SecretGitHubPassword!',
+              createdAt: '2026-12-06T11:30:00Z',
+            ),
+            SavedPassword(
+              id: 1,
+              serviceName: 'Gmail',
+              username: 'anna.bianchi',
+              password: 'SecretGmailPassword!',
+              createdAt: '2026-12-06T11:00:00Z',
+            ),
+          ];
+        final controller = SavedPasswordsController(service: service);
+
+        expect(controller.searchQuery, isEmpty);
+        expect(controller.hasActiveSearch, isFalse);
+
+        await controller.searchSavedPasswords('  git  ');
+        expect(controller.searchQuery, '  git  ');
+        expect(controller.hasActiveSearch, isTrue);
+        expect(service.fetchAllCalls, ['git']);
+        expect(controller.items.map((item) => item.serviceName), ['GitHub']);
+
+        // Reload respects active search query.
+        await controller.loadSavedPasswords();
+        expect(service.fetchAllCalls, ['git', 'git']);
+        expect(controller.items.map((item) => item.serviceName), ['GitHub']);
+
+        // Clearing search reloads full list without search query.
+        await controller.clearSearch();
+        expect(controller.searchQuery, isEmpty);
+        expect(controller.hasActiveSearch, isFalse);
+        expect(service.fetchAllCalls, ['git', 'git', null]);
+        expect(controller.items, hasLength(2));
+
+        controller.dispose();
+      },
+    );
+
+    test(
+      'keeps latest search result when an older request finishes later',
+      () async {
+        final firstCompleter = Completer<List<SavedPassword>>();
+        final secondCompleter = Completer<List<SavedPassword>>();
+        final service = _FakeSavedPasswordService()
+          ..onFetchAll = (search) {
+            if (search == 'git') {
+              return firstCompleter.future;
+            }
+            return secondCompleter.future;
+          };
+
+        final controller = SavedPasswordsController(service: service);
+
+        final firstFuture = controller.searchSavedPasswords('git');
+        final secondFuture = controller.searchSavedPasswords('gmail');
+
+        expect(controller.isLoadingList, isTrue);
+
+        // Second (newer) request finishes first.
+        secondCompleter.complete(const [
+          SavedPassword(
+            id: 1,
+            serviceName: 'Gmail',
+            username: 'anna.bianchi',
+            password: 'SecretGmailPassword!',
+            createdAt: '2026-12-06T11:00:00Z',
+          ),
+        ]);
+        await secondFuture;
+
+        expect(controller.isLoadingList, isFalse);
+        expect(controller.items.map((item) => item.serviceName), ['Gmail']);
+
+        // First (stale) request finishes afterward and must be ignored.
+        firstCompleter.complete(const [
+          SavedPassword(
+            id: 2,
+            serviceName: 'GitHub',
+            username: 'mario.rossi',
+            password: 'SecretGitHubPassword!',
+            createdAt: '2026-12-06T11:30:00Z',
+          ),
+        ]);
+        await firstFuture;
+
+        expect(controller.isLoadingList, isFalse);
+        expect(controller.items.map((item) => item.serviceName), ['Gmail']);
+        expect(controller.listErrorMessage, isNull);
+
+        controller.dispose();
+      },
+    );
+
+    test(
+      'ignores stale search error when a newer request is still active or completed',
+      () async {
+        final firstCompleter = Completer<List<SavedPassword>>();
+        final secondCompleter = Completer<List<SavedPassword>>();
+        final service = _FakeSavedPasswordService()
+          ..onFetchAll = (search) {
+            if (search == 'slow') {
+              return firstCompleter.future;
+            }
+            return secondCompleter.future;
+          };
+
+        final controller = SavedPasswordsController(service: service);
+
+        final firstFuture = controller.searchSavedPasswords('slow');
+        final secondFuture = controller.searchSavedPasswords('fast');
+
+        // Stale request fails while newer request is still in flight.
+        firstCompleter.completeError(
+          const SavedPasswordException('Stale error', statusCode: 400),
+        );
+        await firstFuture;
+
+        expect(controller.isLoadingList, isTrue);
+        expect(controller.listErrorMessage, isNull);
+
+        secondCompleter.complete(const []);
+        await secondFuture;
+
+        expect(controller.isLoadingList, isFalse);
+        expect(controller.listErrorMessage, isNull);
+
+        controller.dispose();
+      },
+    );
+
+    test('surfaces backend 400 error on invalid search query', () async {
+      final service = _FakeSavedPasswordService()
+        ..nextError = const SavedPasswordException(
+          'Search query exceeds 100 characters.',
+          statusCode: 400,
+        );
+      final controller = SavedPasswordsController(service: service);
+
+      await controller.searchSavedPasswords('a' * 101);
+
+      expect(controller.isLoadingList, isFalse);
+      expect(
+        controller.listErrorMessage,
+        'Search query exceeds 100 characters.',
+      );
+
+      controller.dispose();
+    });
+
+    test(
+      'savePassword only adds saved entry to items when it matches active search',
+      () async {
+        final service = _FakeSavedPasswordService()
+          ..stored = const [
+            SavedPassword(
+              id: 1,
+              serviceName: 'GitHub',
+              username: 'mario.rossi',
+              password: 'SecretGitHubPassword!',
+              createdAt: '2026-12-06T11:00:00Z',
+            ),
+          ];
+        final controller = SavedPasswordsController(service: service);
+
+        await controller.searchSavedPasswords('git');
+        expect(controller.items.map((item) => item.serviceName), ['GitHub']);
+
+        // Non-matching item is saved on backend but does not pollute filtered list.
+        final savedNonMatching = await controller.savePassword(
+          serviceName: 'Netflix',
+          username: 'luca',
+          password: 'NetflixPassword1!',
+        );
+        expect(savedNonMatching, isTrue);
+        expect(controller.items.map((item) => item.serviceName), ['GitHub']);
+
+        // Matching item is immediately visible in the filtered list.
+        final savedMatching = await controller.savePassword(
+          serviceName: 'GitLab',
+          username: 'anna',
+          password: 'GitLabPassword1!',
+        );
+        expect(savedMatching, isTrue);
+        expect(controller.items.map((item) => item.serviceName), [
+          'GitLab',
+          'GitHub',
+        ]);
+
+        controller.dispose();
       },
     );
   });

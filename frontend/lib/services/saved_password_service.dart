@@ -9,7 +9,7 @@ import '../models/saved_password.dart';
 
 /// Contract for managing saved service passwords via the backend API.
 abstract interface class SavedPasswordService {
-  Future<List<SavedPassword>> fetchAll();
+  Future<List<SavedPassword>> fetchAll({String? search});
 
   Future<SavedPassword> fetchById(int id);
 
@@ -36,6 +36,19 @@ class HttpSavedPasswordService implements SavedPasswordService {
   final Uri _baseUri;
   final Duration _timeout;
 
+  Uri _listUri(String? search) {
+    final trimmed = search?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return _baseUri;
+    }
+
+    final queryParameters = <String, dynamic>{
+      ..._baseUri.queryParametersAll,
+      'search': trimmed,
+    };
+    return _baseUri.replace(queryParameters: queryParameters);
+  }
+
   Uri _itemUri(int id) {
     final normalizedPath = _baseUri.path.endsWith('/')
         ? '${_baseUri.path}$id'
@@ -44,8 +57,8 @@ class HttpSavedPasswordService implements SavedPasswordService {
   }
 
   @override
-  Future<List<SavedPassword>> fetchAll() async {
-    final response = await _send(() => _client.get(_baseUri));
+  Future<List<SavedPassword>> fetchAll({String? search}) async {
+    final response = await _send(() => _client.get(_listUri(search)));
 
     if (response.statusCode == 200) {
       return _parseListResponse(response.body);

@@ -9,11 +9,63 @@ import '../../state/saved_passwords_controller.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/saved_password_card.dart';
 
-/// Dedicated screen displaying saved service passwords and their expandable details.
-class SavedPasswordsPage extends StatelessWidget {
+/// Dedicated screen displaying saved service passwords, search, and expandable details.
+class SavedPasswordsPage extends StatefulWidget {
   const SavedPasswordsPage({required this.controller, super.key});
 
   final SavedPasswordsController controller;
+
+  @override
+  State<SavedPasswordsPage> createState() => _SavedPasswordsPageState();
+}
+
+class _SavedPasswordsPageState extends State<SavedPasswordsPage> {
+  static const Duration _searchDebounceDuration = Duration(milliseconds: 250);
+
+  late final TextEditingController _searchController;
+  Timer? _searchDebounce;
+
+  SavedPasswordsController get _controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(text: _controller.searchQuery);
+  }
+
+  @override
+  void didUpdateWidget(covariant SavedPasswordsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _searchDebounce?.cancel();
+      _searchController.text = _controller.searchQuery;
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(_searchDebounceDuration, () {
+      unawaited(_controller.searchSavedPasswords(value));
+    });
+  }
+
+  void _onSearchSubmitted(String value) {
+    _searchDebounce?.cancel();
+    unawaited(_controller.searchSavedPasswords(value));
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    unawaited(_controller.clearSearch());
+  }
 
   Future<void> _copyPassword(BuildContext context, String password) async {
     try {
@@ -31,7 +83,7 @@ class SavedPasswordsPage extends StatelessWidget {
   }
 
   Future<void> _deleteItem(BuildContext context, int id) async {
-    final deleted = await controller.deleteSavedPassword(id);
+    final deleted = await _controller.deleteSavedPassword(id);
     if (!deleted || !context.mounted) {
       return;
     }
@@ -64,13 +116,15 @@ class SavedPasswordsPage extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: ListenableBuilder(
-                listenable: controller,
+                listenable: _controller,
                 builder: (context, _) {
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildHeader(context, theme),
+                      const SizedBox(height: 16),
+                      _buildSearchField(),
                       const SizedBox(height: 20),
                       _buildContent(context, theme),
                     ],
@@ -81,6 +135,31 @@ class SavedPasswordsPage extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSearchField() {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _searchController,
+      builder: (context, value, _) {
+        return TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onChanged: _onSearchChanged,
+          onSubmitted: _onSearchSubmitted,
+          decoration: InputDecoration(
+            labelText: AppStrings.searchServicesLabel,
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: value.text.isNotEmpty
+                ? IconButton(
+                    onPressed: _clearSearch,
+                    tooltip: AppStrings.clearSearchTooltip,
+                    icon: const Icon(Icons.close_rounded),
+                  )
+                : null,
+          ),
+        );
+      },
     );
   }
 
@@ -126,9 +205,9 @@ class SavedPasswordsPage extends StatelessWidget {
           ),
         ),
         IconButton(
-          onPressed: controller.isLoadingList
+          onPressed: _controller.isLoadingList
               ? null
-              : () => unawaited(controller.loadSavedPasswords()),
+              : () => unawaited(_controller.loadSavedPasswords()),
           tooltip: AppStrings.refreshTooltip,
           icon: const Icon(Icons.refresh_rounded),
         ),
@@ -137,23 +216,23 @@ class SavedPasswordsPage extends StatelessWidget {
   }
 
   Widget _buildContent(BuildContext context, ThemeData theme) {
-    if (controller.isLoadingList && controller.items.isEmpty) {
+    if (_controller.isLoadingList && _controller.items.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 40),
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
-    if (controller.listErrorMessage != null && controller.items.isEmpty) {
+    if (_controller.listErrorMessage != null && _controller.items.isEmpty) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ErrorBanner(message: controller.listErrorMessage!),
+          ErrorBanner(message: _controller.listErrorMessage!),
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
             child: OutlinedButton.icon(
-              onPressed: () => unawaited(controller.loadSavedPasswords()),
+              onPressed: () => unawaited(_controller.loadSavedPasswords()),
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: const Text(AppStrings.retryButtonLabel),
             ),
@@ -162,8 +241,9 @@ class SavedPasswordsPage extends StatelessWidget {
       );
     }
 
-    if (controller.items.isEmpty) {
+    if (_controller.items.isEmpty) {
       final colors = AppTheme.colorsOf(context);
+      final isFilteredEmpty = _controller.hasActiveSearch;
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
         decoration: BoxDecoration(
@@ -174,7 +254,9 @@ class SavedPasswordsPage extends StatelessWidget {
         child: Column(
           children: [
             Icon(
-              Icons.lock_open_rounded,
+              isFilteredEmpty
+                  ? Icons.search_off_rounded
+                  : Icons.lock_open_rounded,
               size: 40,
               color: theme.colorScheme.primary.withValues(alpha: 0.7),
             ),
@@ -182,7 +264,9 @@ class SavedPasswordsPage extends StatelessWidget {
             Semantics(
               container: true,
               child: Text(
-                AppStrings.noSavedServices,
+                isFilteredEmpty
+                    ? AppStrings.noSearchResults
+                    : AppStrings.noSavedServices,
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
@@ -199,38 +283,38 @@ class SavedPasswordsPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (controller.listErrorMessage != null) ...[
-          ErrorBanner(message: controller.listErrorMessage!),
+        if (_controller.listErrorMessage != null) ...[
+          ErrorBanner(message: _controller.listErrorMessage!),
           const SizedBox(height: 12),
         ],
-        if (controller.isLoadingList) ...[
+        if (_controller.isLoadingList) ...[
           const LinearProgressIndicator(),
           const SizedBox(height: 12),
         ],
-        for (var i = 0; i < controller.items.length; i++) ...[
+        for (var i = 0; i < _controller.items.length; i++) ...[
           if (i > 0) const SizedBox(height: 12),
-          _buildCard(context, controller.items[i].id, i),
+          _buildCard(context, _controller.items[i].id, i),
         ],
       ],
     );
   }
 
   Widget _buildCard(BuildContext context, int id, int index) {
-    final item = controller.items[index];
-    final isSelected = controller.selectedItemId == id;
-    final detail = isSelected ? controller.selectedDetail : null;
+    final item = _controller.items[index];
+    final isSelected = _controller.selectedItemId == id;
+    final detail = isSelected ? _controller.selectedDetail : null;
 
     return SavedPasswordCard(
       key: ValueKey('saved-password-$id'),
       item: item,
       isSelected: isSelected,
-      isLoadingDetail: isSelected && controller.isLoadingDetail,
+      isLoadingDetail: isSelected && _controller.isLoadingDetail,
       detail: detail,
-      detailErrorMessage: isSelected ? controller.detailErrorMessage : null,
-      isPasswordVisible: isSelected && controller.isSelectedPasswordVisible,
-      isDeleting: controller.isDeleting(id),
-      onTap: () => unawaited(controller.toggleSelectItem(id)),
-      onTogglePasswordVisibility: controller.toggleSelectedPasswordVisibility,
+      detailErrorMessage: isSelected ? _controller.detailErrorMessage : null,
+      isPasswordVisible: isSelected && _controller.isSelectedPasswordVisible,
+      isDeleting: _controller.isDeleting(id),
+      onTap: () => unawaited(_controller.toggleSelectItem(id)),
+      onTogglePasswordVisibility: _controller.toggleSelectedPasswordVisibility,
       onCopyPassword: () {
         final passwordToCopy = detail?.password ?? item.password;
         unawaited(_copyPassword(context, passwordToCopy));

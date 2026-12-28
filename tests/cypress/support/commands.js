@@ -208,6 +208,41 @@ Cypress.Commands.add('clickSavePassword', () => {
 });
 
 /**
+ * Sets the saved services search input field ("Cerca servizio") with minimal typing delay
+ * so the frontend search debounce fires once with the final query value.
+ * @param {string} query
+ */
+Cypress.Commands.add('setSearchQuery', (query) => {
+  const stringValue = String(query);
+
+  cy.getInputField('Cerca servizio')
+    .should('exist')
+    .then(($input) => {
+      cy.wrap($input).click({ force: true }).clear({ force: true });
+
+      if (stringValue.length > 0) {
+        cy.wrap($input).type(stringValue, {
+          delay: 0,
+          parseSpecialCharSequences: false,
+          force: true,
+        });
+      }
+
+      cy.wrap($input)
+        .trigger('input', { force: true })
+        .trigger('change', { force: true })
+        .blur({ force: true });
+    });
+});
+
+/**
+ * Clicks the "Pulisci ricerca" button inside the saved services search field.
+ */
+Cypress.Commands.add('clickClearSearch', () => {
+  cy.clickButtonByExactLabel('Pulisci ricerca');
+});
+
+/**
  * Clicks a saved service summary row in the "Servizi Salvati" screen to expand or collapse its detail.
  * Handles both standalone tappable Flutter semantics nodes (2+ saved items) and the single-item
  * case where Flutter Web merges the page header and single InkWell into one `<header>` node.

@@ -33,6 +33,90 @@ void main() {
       expect(items.first.username, 'mario.rossi');
     });
 
+    test(
+      'fetchAll sends trimmed search query parameter when provided',
+      () async {
+        final client = MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(
+            request.url.toString(),
+            'http://localhost:5000/saved-passwords?search=GitHub',
+          );
+          return http.Response(jsonEncode([sampleItemJson]), 200);
+        });
+
+        final service = HttpSavedPasswordService(client: client);
+        final items = await service.fetchAll(search: '  GitHub  ');
+
+        expect(items, hasLength(1));
+        expect(items.first.serviceName, 'GitHub');
+      },
+    );
+
+    test(
+      'fetchAll omits search query parameter when search is whitespace only',
+      () async {
+        final client = MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(
+            request.url.toString(),
+            'http://localhost:5000/saved-passwords',
+          );
+          expect(request.url.queryParameters, isEmpty);
+          return http.Response('[]', 200);
+        });
+
+        final service = HttpSavedPasswordService(client: client);
+        final items = await service.fetchAll(search: '   ');
+
+        expect(items, isEmpty);
+      },
+    );
+
+    test(
+      'fetchAll preserves existing baseUri query parameters and encodes search value',
+      () async {
+        final client = MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(request.url.queryParameters['env'], 'dev');
+          expect(request.url.queryParameters['search'], '100% _test\\a');
+          return http.Response('[]', 200);
+        });
+
+        final service = HttpSavedPasswordService(
+          client: client,
+          baseUri: Uri.parse('http://localhost:5000/saved-passwords?env=dev'),
+        );
+        final items = await service.fetchAll(search: '100% _test\\a');
+
+        expect(items, isEmpty);
+      },
+    );
+
+    test('fetchAll surfaces backend 400 validation error on search', () async {
+      final client = MockClient((_) async {
+        return http.Response(
+          jsonEncode({'error': 'Search query exceeds 100 characters.'}),
+          400,
+        );
+      });
+
+      final service = HttpSavedPasswordService(client: client);
+
+      await expectLater(
+        () => service.fetchAll(search: 'a' * 101),
+        throwsA(
+          isA<SavedPasswordException>()
+              .having((e) => e.statusCode, 'statusCode', 400)
+              .having(
+                (e) => e.message,
+                'message',
+                'Search query exceeds 100 characters.',
+              ),
+        ),
+      );
+    });
+
     test('fetchAll throws invalid response error on malformed JSON', () async {
       final client = MockClient((_) async => http.Response('not-json', 200));
       final service = HttpSavedPasswordService(client: client);

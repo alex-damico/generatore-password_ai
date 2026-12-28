@@ -18,6 +18,8 @@ class SavedPasswordsController extends ChangeNotifier {
   List<SavedPassword> _items = const [];
   bool _isLoadingList = false;
   String? _listErrorMessage;
+  String _searchQuery = '';
+  int _listRequestVersion = 0;
 
   int? _selectedItemId;
   SavedPassword? _selectedDetail;
@@ -35,6 +37,8 @@ class SavedPasswordsController extends ChangeNotifier {
   List<SavedPassword> get items => List.unmodifiable(_items);
   bool get isLoadingList => _isLoadingList;
   String? get listErrorMessage => _listErrorMessage;
+  String get searchQuery => _searchQuery;
+  bool get hasActiveSearch => _searchQuery.trim().isNotEmpty;
 
   int? get selectedItemId => _selectedItemId;
   SavedPassword? get selectedDetail => _selectedDetail;
@@ -100,7 +104,9 @@ class SavedPasswordsController extends ChangeNotifier {
           password: password,
         ),
       );
-      _items = [saved, ..._items.where((item) => item.id != saved.id)];
+      if (!hasActiveSearch || _matchesActiveSearch(saved)) {
+        _items = [saved, ..._items.where((item) => item.id != saved.id)];
+      }
       _saveSuccessMessage = AppStrings.passwordSavedMessage;
       return true;
     } on SavedPasswordException catch (error) {
@@ -115,18 +121,37 @@ class SavedPasswordsController extends ChangeNotifier {
     }
   }
 
-  /// Fetches the full list of saved services from `GET /saved-passwords`.
-  Future<void> loadSavedPasswords() async {
-    if (_isLoadingList) {
-      return;
-    }
+  /// Fetches saved services from `GET /saved-passwords`, preserving any active search filter.
+  Future<void> loadSavedPasswords() => _fetchList();
+
+  /// Updates the active search query and reloads matching services from the backend.
+  Future<void> searchSavedPasswords(String query) {
+    _searchQuery = query;
+    return _fetchList();
+  }
+
+  /// Clears the active search query and reloads the full list of saved services.
+  Future<void> clearSearch() {
+    _searchQuery = '';
+    return _fetchList();
+  }
+
+  Future<void> _fetchList() async {
+    final requestVersion = ++_listRequestVersion;
+    final trimmedQuery = _searchQuery.trim();
 
     _isLoadingList = true;
     _listErrorMessage = null;
     _safeNotifyListeners();
 
     try {
-      final fetched = await _service.fetchAll();
+      final fetched = await _service.fetchAll(
+        search: trimmedQuery.isEmpty ? null : trimmedQuery,
+      );
+      if (requestVersion != _listRequestVersion) {
+        return;
+      }
+
       _items = fetched;
 
       // Clear selection if the previously selected item no longer exists.
@@ -135,12 +160,20 @@ class SavedPasswordsController extends ChangeNotifier {
         _resetSelection();
       }
     } on SavedPasswordException catch (error) {
+      if (requestVersion != _listRequestVersion) {
+        return;
+      }
       _listErrorMessage = error.message;
     } catch (_) {
+      if (requestVersion != _listRequestVersion) {
+        return;
+      }
       _listErrorMessage = AppStrings.networkError;
     } finally {
-      _isLoadingList = false;
-      _safeNotifyListeners();
+      if (requestVersion == _listRequestVersion) {
+        _isLoadingList = false;
+        _safeNotifyListeners();
+      }
     }
   }
 
@@ -233,6 +266,15 @@ class SavedPasswordsController extends ChangeNotifier {
       _deletingIds.remove(id);
       _safeNotifyListeners();
     }
+  }
+
+  bool _matchesActiveSearch(SavedPassword item) {
+    final normalizedQuery = _searchQuery.trim().toLowerCase();
+    if (normalizedQuery.isEmpty) {
+      return true;
+    }
+    return item.serviceName.toLowerCase().contains(normalizedQuery) ||
+        item.username.toLowerCase().contains(normalizedQuery);
   }
 
   void _resetSelection() {

@@ -20,13 +20,13 @@ All code and tests are written in **English**, while end-user UI labels and stri
 - **Button Copy Password:** `"Copia password"`
 - **SnackBar Confirmation:** `"Password copiata negli appunti!"`
 - **Save Password Form:** `"Nome Servizio"`, `"Username"`, `"Salva Password"`, `"Password salvata"`, `"Inserisci nome servizio e username"`
-- **Saved Services Screen:** `"Servizi Salvati"`, `"Nessun servizio salvato"`, `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`, `"Mostra password"`, `"Nascondi password"`, `"Copia"`, `"Elimina"`
+- **Saved Services Screen:** `"Servizi Salvati"`, `"Cerca servizio"`, `"Pulisci ricerca"`, `"Nessun servizio salvato"`, `"Nessun risultato trovato"`, `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`, `"Mostra password"`, `"Nascondi password"`, `"Copia"`, `"Elimina"`
 
 ### Flutter Web Semantics & Accessibility
 
 Flutter Web compiles UI onto a CanvasKit / WebGL canvas. In order for browser automation tools like Cypress to find and interact with form fields, buttons, and text, Flutter exposes an accessibility semantics tree in the DOM.
 
-A dedicated Cypress custom command (`cy.enableFlutterAccessibility()`) activates this mode at the beginning of tests by clicking `flt-semantics-placeholder`, ensuring that semantic elements (`role="button"`, `role="checkbox"`, and labeled inputs such as `"Lunghezza"`, `"Numero di Parole"`, `"Separatore"`, `"Nome Servizio"`, and `"Username"`) are ready in the DOM.
+A dedicated Cypress custom command (`cy.enableFlutterAccessibility()`) activates this mode at the beginning of tests by clicking `flt-semantics-placeholder`, ensuring that semantic elements (`role="button"`, `role="checkbox"`, and labeled inputs such as `"Lunghezza"`, `"Numero di Parole"`, `"Separatore"`, `"Nome Servizio"`, `"Username"`, and `"Cerca servizio"`) are ready in the DOM.
 
 ### SQLite Database Verification via MCP (`sqlite-db`)
 
@@ -122,6 +122,12 @@ tests/
    - Reloads the Flutter Web application, navigates to `"Servizi Salvati"`, reveals the saved password, and confirms consistency with SQLite via MCP.
 8. **Backend Validation Error (`400 Bad Request`):**
    - Attempts to save a `serviceName` exceeding 100 characters, asserts the backend error banner is shown in UI, and verifies via MCP that nothing was written to SQLite.
+9. **Search by Service Name & Username + Clear Search (`"Pulisci ricerca"`):**
+   - Saves two distinct services, verifies `"Pulisci ricerca"` is hidden while `"Cerca servizio"` is empty, filters with partial case-insensitive queries matching `serviceName` and `username` (`GET /saved-passwords?search=...`), opens the filtered service detail (`GET /saved-passwords/{id}`), reveals the password, and resets the list with `"Pulisci ricerca"` (`GET /saved-passwords` without `search`).
+10. **No Search Results & SQL `LIKE` Wildcard Escaping (`%`, `_`):**
+    - Searches an unmatched query and verifies `"Nessun risultato trovato"` is shown (and not `"Nessun servizio salvato"`), then searches `"%"` and `"_"` to confirm SQL `LIKE` wildcards are escaped and do not return all records, and finally resets via `"Pulisci ricerca"`.
+11. **Search Validation Error (`400 Bad Request` when `search` > 100 chars) & Recovery:**
+    - Enters a 101-character query into `"Cerca servizio"`, asserts `GET /saved-passwords?search=...` returns `400 Bad Request` and displays `"Search query must not exceed 100 characters."` in UI, then clicks `"Pulisci ricerca"` to verify the error clears and the full list reloads.
 
 ---
 

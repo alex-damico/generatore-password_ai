@@ -27,8 +27,9 @@
     - `username TEXT NOT NULL`
     - `password TEXT NOT NULL`
     - `created_at TEXT NOT NULL` (ISO 8601 UTC, es. `"2026-12-06T11:00:00Z"`)
-  - **`GET http://localhost:5000/saved-passwords`:**
-    - **Risposta (`200 OK`):** array JSON di tutti i servizi salvati ordinati dal più recente (`id DESC`):
+  - **`GET http://localhost:5000/saved-passwords` (opzionale `?search=...`):**
+    - **Query opzionale `search`:** se omesso o vuoto dopo trim restituisce tutti i servizi; se valorizzato (massimo `100` caratteri dopo trim, altrimenti `400 Bad Request` -> `{"error": "..."}`) filtra in modo case-insensitive per corrispondenza parziale su `service_name` o `username` (escaping dei caratteri wildcard `%`, `_`, `\` in SQL `LIKE ... ESCAPE '\'`, query parametrizzata).
+    - **Risposta (`200 OK`):** array JSON dei servizi salvati (o filtrati) ordinati dal più recente (`id DESC`):
       `[{"id": 1, "serviceName": "GitHub", "username": "mario.rossi", "password": "...", "createdAt": "2026-12-06T11:00:00Z"}]`
   - **`GET http://localhost:5000/saved-passwords/{id}`:**
     - **Risposta (`200 OK`):** dettaglio completo del singolo servizio salvato `{"id": 1, "serviceName": "GitHub", "username": "mario.rossi", "password": "...", "createdAt": "2026-12-06T11:00:00Z"}`, oppure `404 Not Found` (`{"error": "..."}`) se l'`id` non esiste.
@@ -63,10 +64,13 @@
     - Pulsante salvataggio: `"Salva Password"`
     - Messaggio conferma salvataggio: `"Password salvata"`
     - Messaggio errore validazione UI: `"Inserisci nome servizio e username"`
-- Schermata `"Servizi Salvati"` (elenco e dettaglio dei servizi salvati):
+- Schermata `"Servizi Salvati"` (elenco, ricerca e dettaglio dei servizi salvati):
   - Titolo schermata: `"Servizi Salvati"`
+  - Campo ricerca: `"Cerca servizio"` (filtra tramite `GET /saved-passwords?search=...` su `serviceName` o `username`; quando vuoto richiama `GET /saved-passwords`)
+  - Azione pulizia ricerca (visibile quando il campo ricerca non è vuoto): `"Pulisci ricerca"`
   - Carica l'elenco tramite `GET /saved-passwords` e mostra ogni servizio salvato; cliccando su un servizio (o aprendone il dettaglio tramite `GET /saved-passwords/{id}`) mostra tutte le informazioni contenute: `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`
-  - Stato elenco vuoto: `"Nessun servizio salvato"`
+  - Stato elenco vuoto (senza ricerca attiva): `"Nessun servizio salvato"`
+  - Stato elenco vuoto (con ricerca attiva): `"Nessun risultato trovato"`
   - Azioni sul singolo servizio: `"Mostra password"` / `"Nascondi password"` (password mascherata di default), `"Copia"`, `"Elimina"`
 
 ## Convenzioni di Codice e Lingua

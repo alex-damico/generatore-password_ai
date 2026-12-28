@@ -12,6 +12,7 @@ public class SavedPasswordRepository
     public const int MaxServiceNameLength = 100;
     public const int MaxUsernameLength = 150;
     public const int MaxPasswordLength = 256;
+    public const int MaxSearchLength = 100;
 
     private readonly string _databasePath;
     private readonly string _connectionString;
@@ -54,21 +55,39 @@ public class SavedPasswordRepository
     }
 
     /// <summary>
-    /// Retrieves all saved passwords ordered from most recent to oldest.
+    /// Retrieves saved passwords ordered from most recent to oldest, optionally filtered by service name or username.
     /// </summary>
-    public async Task<IReadOnlyList<SavedPasswordResponse>> GetAllAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SavedPasswordResponse>> GetAllAsync(
+        string? search = null,
+        CancellationToken cancellationToken = default)
     {
         var results = new List<SavedPasswordResponse>();
+        string? trimmedSearch = search?.Trim();
 
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
 
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, service_name, username, password, created_at
-            FROM saved_passwords
-            ORDER BY id DESC;
-            """;
+        if (string.IsNullOrEmpty(trimmedSearch))
+        {
+            command.CommandText = """
+                SELECT id, service_name, username, password, created_at
+                FROM saved_passwords
+                ORDER BY id DESC;
+                """;
+        }
+        else
+        {
+            string pattern = $"%{EscapeLikePattern(trimmedSearch)}%";
+            command.CommandText = """
+                SELECT id, service_name, username, password, created_at
+                FROM saved_passwords
+                WHERE LOWER(service_name) LIKE LOWER($pattern) ESCAPE '\'
+                   OR LOWER(username) LIKE LOWER($pattern) ESCAPE '\'
+                ORDER BY id DESC;
+                """;
+            command.Parameters.AddWithValue("$pattern", pattern);
+        }
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
@@ -152,6 +171,14 @@ public class SavedPasswordRepository
 
         int affectedRows = await command.ExecuteNonQueryAsync(cancellationToken);
         return affectedRows > 0;
+    }
+
+    private static string EscapeLikePattern(string value)
+    {
+        return value
+            .Replace(@"\", @"\\", StringComparison.Ordinal)
+            .Replace("%", @"\%", StringComparison.Ordinal)
+            .Replace("_", @"\_", StringComparison.Ordinal);
     }
 
     private static SavedPasswordResponse MapRecord(SqliteDataReader reader)

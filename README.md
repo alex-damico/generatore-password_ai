@@ -9,7 +9,7 @@ A full-stack password and Italian passphrase generator with local SQLite credent
 - **Cryptographically Secure Password Mode:** Generates random passwords (up to 256 characters) using .NET's `RandomNumberGenerator` with Fisher-Yates shuffle, with toggles for numbers and special symbols.
 - **Italian Passphrase Mode:** Generates memorable Italian word passphrases (2–20 ASCII lowercase words) with customizable separator (up to 3 characters), optional title-case capitalization, and optional random number (`0`–`99`) appended to a random word.
 - **Save Passwords Locally (SQLite):** Save any generated password or passphrase with a service name and username into a local SQLite database (`backend/data/passwords.db`), automatically created on startup and excluded from Git.
-- **Dedicated Saved Services Screen:** Navigate between `"Generatore"` and `"Servizi Salvati"` to browse saved credentials, inspect full details (`serviceName`, `username`, `password`, `createdAt`), toggle password visibility (masked by default), copy to clipboard, or delete entries.
+- **Dedicated Saved Services Screen & Search:** Navigate between `"Generatore"` and `"Servizi Salvati"` to browse and search saved credentials (`GET /saved-passwords?search=...` by service name or username, case-insensitive), inspect full details (`serviceName`, `username`, `password`, `createdAt`), toggle password visibility (masked by default), copy to clipboard, or delete entries.
 - **Light & Dark Theme:** Built-in Material 3 light/dark mode toggle (`"Passa alla modalità scura"` / `"Passa alla modalità chiara"`) with preference persisted in browser `localStorage`.
 - **Interactive API Documentation:** Built-in OpenAPI specification with Scalar UI.
 - **Automated E2E & Widget Testing:** Cypress browser E2E suites covering password mode, passphrase mode, and saved passwords (with direct SQLite persistence verification via the `sqlite-db` MCP server), plus Flutter unit and widget tests.
@@ -112,7 +112,7 @@ Persists records in `backend/data/passwords.db` inside table `saved_passwords` (
 
 | Method | Endpoint | Description | Responses |
 |---|---|---|---|
-| `GET` | `/saved-passwords` | List all saved services ordered by newest first (`id DESC`) | `200 OK` (JSON array) |
+| `GET` | `/saved-passwords` | List saved services ordered by newest first (`id DESC`), with optional case-insensitive `?search=...` filter (max `100` chars) matching `serviceName` or `username` | `200 OK` (JSON array), `400 Bad Request` |
 | `GET` | `/saved-passwords/{id}` | Get full details of a single saved service | `200 OK`, `404 Not Found` |
 | `POST` | `/saved-passwords` | Save a new service credential | `201 Created`, `400 Bad Request` |
 | `DELETE` | `/saved-passwords/{id}` | Delete a saved service by ID | `204 No Content`, `404 Not Found` |
@@ -276,4 +276,4 @@ fvm flutter test
   - Navigation & Theme: `"Generatore"`, `"Servizi Salvati"`, `"Passa alla modalità scura"` / `"Passa alla modalità chiara"`
   - Generator (Password & Passphrase): `"Password"`, `"Passphrase"`, `"Lunghezza"`, `"Includi Numeri"`, `"Includi Simboli"`, `"Numero di Parole"`, `"Separatore"`, `"Iniziali Maiuscole"`, `"Genera Password"`
   - Save form: `"Nome Servizio"`, `"Username"`, `"Salva Password"`, `"Password salvata"`, `"Inserisci nome servizio e username"`
-  - Saved Services screen: `"Servizi Salvati"`, `"Nessun servizio salvato"`, `"Creata il"`, `"Mostra password"` / `"Nascondi password"`, `"Copia"`, `"Elimina"`
+  - Saved Services screen: `"Servizi Salvati"`, `"Cerca servizio"`, `"Pulisci ricerca"`, `"Nessun servizio salvato"`, `"Nessun risultato trovato"`, `"Creata il"`, `"Mostra password"` / `"Nascondi password"`, `"Copia"`, `"Elimina"`

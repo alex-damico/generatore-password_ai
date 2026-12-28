@@ -47,7 +47,10 @@ abstract final class AppStrings {
   static const String savedServicesTitle = 'Servizi Salvati';
   static const String savedServicesSubtitle =
       'Consulta e gestisci le credenziali salvate';
+  static const String searchServicesLabel = 'Cerca servizio';
+  static const String clearSearchTooltip = 'Pulisci ricerca';
   static const String noSavedServices = 'Nessun servizio salvato';
+  static const String noSearchResults = 'Nessun risultato trovato';
   static const String refreshTooltip = 'Aggiorna elenco';
   static const String retryButtonLabel = 'Riprova';
 

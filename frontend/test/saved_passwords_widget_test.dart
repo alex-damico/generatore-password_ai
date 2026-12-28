@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/app.dart';
@@ -10,6 +11,30 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  bool semanticsTreeContains(
+    WidgetTester tester,
+    bool Function(SemanticsNode node) predicate,
+  ) {
+    final root = tester.getSemantics(find.byType(Scaffold));
+    var found = false;
+    void visit(SemanticsNode node) {
+      if (found) {
+        return;
+      }
+      if (predicate(node)) {
+        found = true;
+        return;
+      }
+      node.visitChildren((child) {
+        visit(child);
+        return !found;
+      });
+    }
+
+    visit(root);
+    return found;
+  }
+
   testWidgets(
     'Shows navigation labels and validates empty service name / username when saving',
     (WidgetTester tester) async {
@@ -196,6 +221,8 @@ void main() {
       expect(find.text('••••••••••••'), findsOneWidget);
 
       // Reveal password
+      await tester.ensureVisible(find.text('Mostra password'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Mostra password'));
       await tester.pumpAndSettle();
 
@@ -215,6 +242,12 @@ void main() {
 
       expect(copiedText, 'SuperSecretPassword99!');
       expect(find.text('Password copiata negli appunti!'), findsOneWidget);
+
+      // Dismiss floating SnackBar and ensure Delete button is unobstructed
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Elimina'));
+      await tester.pumpAndSettle();
 
       // Delete service
       await tester.tap(find.text('Elimina'));
@@ -290,6 +323,161 @@ void main() {
           findsOneWidget,
         );
         expect(find.bySemanticsLabel('Nascondi password'), findsOneWidget);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Filters saved services via search field, displays empty search state, and clears search',
+    (WidgetTester tester) async {
+      final requestedUrls = <Uri>[];
+      const entries = [
+        {
+          'id': 2,
+          'serviceName': 'GitHub',
+          'username': 'mario.rossi',
+          'password': 'GitHubPassword1!',
+          'createdAt': '2026-12-06T11:30:00Z',
+        },
+        {
+          'id': 1,
+          'serviceName': 'Gmail',
+          'username': 'anna.bianchi',
+          'password': 'GmailPassword1!',
+          'createdAt': '2026-12-06T11:00:00Z',
+        },
+      ];
+
+      final savedClient = MockClient((request) async {
+        requestedUrls.add(request.url);
+        if (request.method == 'GET' && request.url.path == '/saved-passwords') {
+          final search = request.url.queryParameters['search'];
+          if (search == null || search.isEmpty) {
+            return http.Response(jsonEncode(entries), 200);
+          }
+          final normalized = search.toLowerCase();
+          final filtered = entries.where((entry) {
+            final service = (entry['serviceName'] as String).toLowerCase();
+            final username = (entry['username'] as String).toLowerCase();
+            return service.contains(normalized) ||
+                username.contains(normalized);
+          }).toList();
+          return http.Response(jsonEncode(filtered), 200);
+        }
+        return http.Response('[]', 200);
+      });
+
+      await tester.pumpWidget(
+        PasswordGeneratorApp(
+          savedPasswordService: HttpSavedPasswordService(client: savedClient),
+        ),
+      );
+
+      await tester.tap(find.text('Servizi Salvati'));
+      await tester.pumpAndSettle();
+
+      // Search field is visible and clear button is hidden when empty.
+      final searchField = find.widgetWithText(TextField, 'Cerca servizio');
+      expect(searchField, findsOneWidget);
+      expect(find.byTooltip('Pulisci ricerca'), findsNothing);
+      expect(find.text('GitHub'), findsOneWidget);
+      expect(find.text('Gmail'), findsOneWidget);
+
+      // Typing triggers debounced search after 250ms.
+      await tester.enterText(searchField, 'github');
+      await tester.pump();
+      expect(find.byTooltip('Pulisci ricerca'), findsOneWidget);
+
+      // Not yet fired before debounce completes.
+      expect(requestedUrls, hasLength(1));
+
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+
+      expect(requestedUrls.last.queryParameters['search'], 'github');
+      expect(find.text('GitHub'), findsOneWidget);
+      expect(find.text('Gmail'), findsNothing);
+
+      // Submitting a non-matching query triggers immediate search and empty search message.
+      await tester.enterText(searchField, 'nonexistent');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+
+      expect(requestedUrls.last.queryParameters['search'], 'nonexistent');
+      expect(find.text('Nessun risultato trovato'), findsOneWidget);
+      expect(find.text('Nessun servizio salvato'), findsNothing);
+      expect(searchField, findsOneWidget);
+
+      // Tapping clear resets input, hides clear button, and reloads full list immediately.
+      await tester.tap(find.byTooltip('Pulisci ricerca'));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Pulisci ricerca'), findsNothing);
+      expect(requestedUrls.last.queryParameters, isEmpty);
+      expect(find.text('GitHub'), findsOneWidget);
+      expect(find.text('Gmail'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Exposes search UI labels in the semantics tree for E2E accessibility',
+    (WidgetTester tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final savedClient = MockClient((request) async {
+          return http.Response('[]', 200);
+        });
+
+        await tester.pumpWidget(
+          PasswordGeneratorApp(
+            savedPasswordService: HttpSavedPasswordService(client: savedClient),
+          ),
+        );
+
+        await tester.tap(find.text('Servizi Salvati'));
+        await tester.pumpAndSettle();
+
+        final searchField = find.widgetWithText(TextField, 'Cerca servizio');
+        expect(searchField, findsOneWidget);
+        expect(
+          tester.widget<TextField>(searchField).decoration?.labelText,
+          'Cerca servizio',
+        );
+        expect(
+          semanticsTreeContains(
+            tester,
+            (node) =>
+                node.label.contains('Cerca servizio') ||
+                node.hint.contains('Cerca servizio'),
+          ),
+          isTrue,
+        );
+        expect(
+          find.bySemanticsLabel('Nessun servizio salvato'),
+          findsOneWidget,
+        );
+        expect(find.byTooltip('Pulisci ricerca'), findsNothing);
+
+        await tester.enterText(searchField, 'missing');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip('Pulisci ricerca'), findsOneWidget);
+        expect(
+          semanticsTreeContains(
+            tester,
+            (node) =>
+                node.tooltip == 'Pulisci ricerca' ||
+                node.label == 'Pulisci ricerca',
+          ),
+          isTrue,
+        );
+        expect(
+          find.bySemanticsLabel('Nessun risultato trovato'),
+          findsOneWidget,
+        );
       } finally {
         semanticsHandle.dispose();
       }
