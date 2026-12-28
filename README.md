@@ -13,7 +13,7 @@ A full-stack password and Italian passphrase generator with local SQLite credent
 - **Light & Dark Theme:** Built-in Material 3 light/dark mode toggle (`"Passa alla modalità scura"` / `"Passa alla modalità chiara"`) with preference persisted in browser `localStorage`.
 - **Interactive API Documentation:** Built-in OpenAPI specification with Scalar UI.
 - **Automated E2E & Widget Testing:** Cypress browser E2E suites covering password mode, passphrase mode, and saved passwords (with direct SQLite persistence verification via the `sqlite-db` MCP server), plus Flutter unit and widget tests.
-- **AI Agent, Hooks & MCP Ready:** Includes project rules (`AGENTS.md`), specialized agent definitions (`backend`, `frontend`, `test`, plus read-only `reviewer` gate), lifecycle hooks (`.agents/hooks.json` for `fvm` enforcement, auto-formatting on edit, and `Stop` style verification), unified `.editorconfig` + Prettier rules, and a portable Node.js SQLite MCP plugin (`.agents/plugins/sqlite-db/`).
+- **AI Agent, Skills, Hooks & MCP Ready:** Includes project rules (`AGENTS.md`), specialized agent definitions (`backend`, `frontend`, `test`, plus read-only `reviewer` gate), reusable project skills (`.agents/skills/` for `run-e2e-suite` and `add-full-stack-feature`), lifecycle hooks (`.agents/hooks.json` for `fvm` enforcement, auto-formatting on edit, and `Stop` style verification), unified `.editorconfig` + Prettier rules, and a portable Node.js SQLite MCP plugin (`.agents/plugins/sqlite-db/`).
 
 ---
 
@@ -25,6 +25,7 @@ generatore-password_ai/
 ├── .editorconfig                    # Unified coding style rules across backend, frontend, and tests
 ├── .agents/
 │   ├── agents/                      # Specialized agent definitions (backend, frontend, test, reviewer)
+│   ├── skills/                      # On-demand project skills (run-e2e-suite, add-full-stack-feature)
 │   ├── hooks.json                   # Agent lifecycle hooks (PreToolUse, PostToolUse, Stop)
 │   ├── hooks/                       # Hook scripts and automated Node test suites
 │   └── plugins/sqlite-db/           # Portable local SQLite MCP server plugin (Node.js)
@@ -187,7 +188,7 @@ Hooks degrade gracefully if a tool (`fvm`, `dotnet`, `dart`, `prettier`) is not 
 # Run automated hook unit & CLI contract tests
 node --test .agents/hooks/enforce-fvm.test.mjs .agents/hooks/style-hooks.test.mjs
 
-# Format / verify each stack manually
+# Format / verify each stack manually (omit `fvm` if FVM is not installed)
 dotnet format whitespace --folder backend --verify-no-changes
 cd frontend && fvm dart format lib test && fvm dart analyze --fatal-infos
 npm run --prefix tests format:check   # or: npm run --prefix tests format
@@ -199,7 +200,7 @@ npm run --prefix tests format:check   # or: npm run --prefix tests format
 
 Ensure you have the following installed on your machine:
 - [.NET SDK](https://dotnet.microsoft.com/) (.NET 11 supported)
-- [Flutter SDK](https://flutter.dev/) with [FVM](https://fvm.app/)
+- [Flutter SDK](https://flutter.dev/) (optionally managed with [FVM](https://fvm.app/); omit the `fvm` prefix in commands below if FVM is not installed)
 - [Node.js](https://nodejs.org/) (v22+ recommended for the SQLite MCP server and Cypress) & `npm`
 - Google Chrome (for web debugging and Cypress tests)
 
@@ -225,7 +226,7 @@ The API will listen at `http://localhost:5000` with CORS enabled and automatical
 
 ### 2. Terminal 2: Run the Frontend (Flutter Web)
 
-In a second terminal window, start Flutter Web on port `3000`:
+In a second terminal window, start Flutter Web on port `3000` (omit `fvm` if using a global Flutter installation):
 
 ```bash
 cd frontend

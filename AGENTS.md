@@ -74,13 +74,17 @@
 - **Interfaccia Utente in Italiano:** Mantieni in **italiano** esclusivamente le stringhe e le etichette visibili all'utente finale nella UI (come `"Genera Password"`, `"Includi Numeri"`).
 
 ## Ambiente e Strumenti
-- **Flutter:** Per ogni comando Flutter nell'ambiente va usato il prefisso `fvm` (es. `fvm flutter`, `fvm flutter create`, `fvm flutter run`, `fvm flutter pub get`).
+- **Flutter:** Usa il prefisso `fvm` per i comandi Flutter/Dart (es. `fvm flutter`, `fvm dart`) **se `fvm` è installato nel `PATH`**; altrimenti esegui direttamente `flutter` / `dart` (anche l'hook `.agents/hooks/enforce-fvm.mjs` applica automaticamente questo fallback).
 - **Database SQLite & MCP:** Il backend utilizza `Microsoft.Data.Sqlite` sul file locale `backend/data/passwords.db`. Il plugin MCP `.agents/plugins/sqlite-db/` espone il server MCP `sqlite-db` per ispezionare e interrogare lo stesso database direttamente dall'agente.
 
 ## Workflow Multi-Agente e Code Review Obbligatoria
 - **Ruoli costruttori:** delega le modifiche applicative agli agenti di dominio (`backend` in `/backend`, `frontend` in `/frontend`, `test` in `/tests`).
 - **Gate di revisione (`reviewer`):** al termine di qualsiasi modifica di codice prodotta da altri agenti (e sempre prima di considerare concluso un task o effettuare commit), invoca il subagent `reviewer` (`.agents/agents/reviewer/agent.md`) in **sola lettura** per revisionare le modifiche rispetto a `AGENTS.md`, correttezza, sicurezza e copertura test.
 - **Ciclo di correzione:** se `reviewer` restituisce `REQUEST_CHANGES` con uno o più `[BLOCKER]`, riassegna i fix all'agente proprietario (`backend`, `frontend`, `test` o coordinatore) e riesegui `reviewer` fino al verdetto `APPROVE`.
+
+## Diario di Studio AI (`readme_studio.md`)
+- Questo repository è anche un progetto di studio sugli strumenti e sui pattern AI (Antigravity).
+- Ogni volta che nella conversazione affrontiamo o introduciamo un **nuovo argomento AI/Antigravity** (es. creazione di una nuova skill, nuovi pattern di workflow, nuovi hook, nuovi MCP, concetti di prompt/context engineering, ecc.), **aggiorna automaticamente `readme_studio.md`** in italiano aggiungendo la spiegazione pratica, il collegamento al progetto e una voce nel *"Registro degli argomenti studiati"* senza attendere che l'utente lo richieda esplicitamente.
 
 
 

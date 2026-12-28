@@ -135,9 +135,12 @@ tests/
    ```
 
 2. **Frontend Built:**
-   The Flutter web bundle should be compiled:
+   The Flutter web bundle should be compiled (use `fvm flutter` if `fvm` is installed in your `PATH`, or run `flutter` directly otherwise):
+
    ```bash
    cd ../frontend && fvm flutter build web
+   # Or, if fvm is not installed in your environment:
+   cd ../frontend && flutter build web
    ```
 
 ---
