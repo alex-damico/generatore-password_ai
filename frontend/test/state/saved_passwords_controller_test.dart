@@ -12,6 +12,8 @@ class _FakeSavedPasswordService implements SavedPasswordService {
   Future<List<SavedPassword>> Function(String? search)? onFetchAll;
   final List<String?> fetchAllCalls = [];
   final List<SavePasswordRequest> saveCalls = [];
+  final List<({int id, String serviceName, String username, String password})>
+  updateCalls = [];
   final List<int> fetchByIdCalls = [];
   final List<int> deleteCalls = [];
   bool disposed = false;
@@ -71,6 +73,43 @@ class _FakeSavedPasswordService implements SavedPasswordService {
     );
     stored = [created, ...stored];
     return created;
+  }
+
+  @override
+  Future<SavedPassword> updateSavedPassword({
+    required int id,
+    required String serviceName,
+    required String username,
+    required String password,
+  }) async {
+    updateCalls.add((
+      id: id,
+      serviceName: serviceName,
+      username: username,
+      password: password,
+    ));
+    if (nextError != null) {
+      throw nextError!;
+    }
+    final existing = stored.firstWhere(
+      (item) => item.id == id,
+      orElse: () => const SavedPassword(
+        id: 0,
+        serviceName: 'Missing',
+        username: 'missing',
+        password: 'missing',
+        createdAt: '2026-12-06T11:00:00Z',
+      ),
+    );
+    final updated = SavedPassword(
+      id: id,
+      serviceName: serviceName,
+      username: username,
+      password: password,
+      createdAt: existing.createdAt,
+    );
+    stored = stored.map((item) => item.id == id ? updated : item).toList();
+    return updated;
   }
 
   @override
@@ -431,6 +470,224 @@ void main() {
           'GitLab',
           'GitHub',
         ]);
+
+        controller.dispose();
+      },
+    );
+
+    test(
+      'validates empty fields in edit mode without sending PUT request',
+      () async {
+        final service = _FakeSavedPasswordService()
+          ..stored = const [
+            SavedPassword(
+              id: 1,
+              serviceName: 'GitHub',
+              username: 'mario.rossi',
+              password: 'OldPassword1!',
+              createdAt: '2026-12-06T11:00:00Z',
+            ),
+          ];
+        final controller = SavedPasswordsController(service: service);
+
+        await controller.loadSavedPasswords();
+        await controller.toggleSelectItem(1);
+        controller.startEditingSelected();
+        expect(controller.isEditingSelected, isTrue);
+
+        // Empty serviceName
+        var updated = await controller.updateSelectedSavedPassword(
+          serviceName: '   ',
+          username: 'mario.rossi',
+          password: 'OldPassword1!',
+        );
+        expect(updated, isFalse);
+        expect(controller.editErrorMessage, AppStrings.editValidationError);
+        expect(controller.isEditingSelected, isTrue);
+        expect(service.updateCalls, isEmpty);
+
+        // Clearing error on input change keeps edit mode active.
+        controller.clearEditError();
+        expect(controller.editErrorMessage, isNull);
+        expect(controller.isEditingSelected, isTrue);
+
+        // Empty username
+        updated = await controller.updateSelectedSavedPassword(
+          serviceName: 'GitHub',
+          username: '',
+          password: 'OldPassword1!',
+        );
+        expect(updated, isFalse);
+        expect(controller.editErrorMessage, AppStrings.editValidationError);
+        expect(service.updateCalls, isEmpty);
+
+        // Empty password
+        updated = await controller.updateSelectedSavedPassword(
+          serviceName: 'GitHub',
+          username: 'mario.rossi',
+          password: '   ',
+        );
+        expect(updated, isFalse);
+        expect(controller.editErrorMessage, AppStrings.editValidationError);
+        expect(service.updateCalls, isEmpty);
+
+        controller.dispose();
+      },
+    );
+
+    test(
+      'updates selected item via PUT, refreshes items and detail, and exits edit mode while staying expanded',
+      () async {
+        final service = _FakeSavedPasswordService()
+          ..stored = const [
+            SavedPassword(
+              id: 2,
+              serviceName: 'GitHub',
+              username: 'mario.rossi',
+              password: 'OldPassword1!',
+              createdAt: '2026-12-06T11:30:00Z',
+            ),
+            SavedPassword(
+              id: 1,
+              serviceName: 'Gmail',
+              username: 'anna.bianchi',
+              password: 'GmailPassword1!',
+              createdAt: '2026-12-06T11:00:00Z',
+            ),
+          ];
+        final controller = SavedPasswordsController(service: service);
+
+        await controller.loadSavedPasswords();
+        await controller.toggleSelectItem(2);
+        controller.startEditingSelected();
+
+        final result = await controller.updateSelectedSavedPassword(
+          serviceName: '  GitHub Work  ',
+          username: '  mario.work  ',
+          password: 'NewPassword99!',
+        );
+
+        expect(result, isTrue);
+        expect(service.updateCalls, [
+          (
+            id: 2,
+            serviceName: 'GitHub Work',
+            username: 'mario.work',
+            password: 'NewPassword99!',
+          ),
+        ]);
+        expect(controller.isEditingSelected, isFalse);
+        expect(controller.isUpdating, isFalse);
+        expect(controller.editErrorMessage, isNull);
+        expect(controller.selectedItemId, 2);
+        expect(controller.selectedDetail?.serviceName, 'GitHub Work');
+        expect(controller.selectedDetail?.username, 'mario.work');
+        expect(controller.selectedDetail?.password, 'NewPassword99!');
+        expect(controller.items.first.serviceName, 'GitHub Work');
+        expect(controller.items.first.username, 'mario.work');
+
+        controller.dispose();
+      },
+    );
+
+    test(
+      'keeps edit mode open and exposes error message on PUT API failure',
+      () async {
+        final service = _FakeSavedPasswordService()
+          ..stored = const [
+            SavedPassword(
+              id: 1,
+              serviceName: 'GitHub',
+              username: 'mario.rossi',
+              password: 'OldPassword1!',
+              createdAt: '2026-12-06T11:00:00Z',
+            ),
+          ];
+        final controller = SavedPasswordsController(service: service);
+
+        await controller.loadSavedPasswords();
+        await controller.toggleSelectItem(1);
+        controller.startEditingSelected();
+
+        service.nextError = const SavedPasswordException(
+          'Saved password not found.',
+          statusCode: 404,
+        );
+
+        final result = await controller.updateSelectedSavedPassword(
+          serviceName: 'GitHub Updated',
+          username: 'mario.updated',
+          password: 'NewPassword1!',
+        );
+
+        expect(result, isFalse);
+        expect(controller.isEditingSelected, isTrue);
+        expect(controller.isUpdating, isFalse);
+        expect(controller.editErrorMessage, 'Saved password not found.');
+        expect(controller.selectedDetail?.serviceName, 'GitHub');
+
+        controller.dispose();
+      },
+    );
+
+    test(
+      'exits edit mode cleanly on cancel, selecting another item, collapsing, reloading, or deleting',
+      () async {
+        final service = _FakeSavedPasswordService()
+          ..stored = const [
+            SavedPassword(
+              id: 2,
+              serviceName: 'GitHub',
+              username: 'mario.rossi',
+              password: 'GitHubPassword1!',
+              createdAt: '2026-12-06T11:30:00Z',
+            ),
+            SavedPassword(
+              id: 1,
+              serviceName: 'Gmail',
+              username: 'anna.bianchi',
+              password: 'GmailPassword1!',
+              createdAt: '2026-12-06T11:00:00Z',
+            ),
+          ];
+        final controller = SavedPasswordsController(service: service);
+
+        await controller.loadSavedPasswords();
+        await controller.toggleSelectItem(2);
+
+        // Cancel editing
+        controller.startEditingSelected();
+        expect(controller.isEditingSelected, isTrue);
+        controller.cancelEditing();
+        expect(controller.isEditingSelected, isFalse);
+        expect(controller.selectedItemId, 2);
+
+        // Selecting another item exits edit mode
+        controller.startEditingSelected();
+        await controller.toggleSelectItem(1);
+        expect(controller.isEditingSelected, isFalse);
+        expect(controller.selectedItemId, 1);
+
+        // Collapsing selected item exits edit mode
+        controller.startEditingSelected();
+        await controller.toggleSelectItem(1);
+        expect(controller.isEditingSelected, isFalse);
+        expect(controller.selectedItemId, isNull);
+
+        // Reloading exits edit mode
+        await controller.toggleSelectItem(2);
+        controller.startEditingSelected();
+        expect(controller.isEditingSelected, isTrue);
+        await controller.loadSavedPasswords();
+        expect(controller.isEditingSelected, isFalse);
+
+        // Deleting selected item exits edit mode
+        controller.startEditingSelected();
+        expect(controller.isEditingSelected, isTrue);
+        final deleted = await controller.deleteSavedPassword(2);
+        expect(deleted, isTrue);
+        expect(controller.isEditingSelected, isFalse);
+        expect(controller.selectedItemId, isNull);
 
         controller.dispose();
       },

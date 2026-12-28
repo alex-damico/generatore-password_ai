@@ -94,6 +94,33 @@ public class SavedPasswordRepository
     }
 
     /// <summary>
+    /// Updates an existing saved password entry by its identifier and returns the updated record, or null if not found.
+    /// </summary>
+    public async Task<SavedPasswordResponse?> UpdateAsync(
+        long id,
+        string serviceName,
+        string username,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        var entity = await _dbContext.SavedPasswords
+            .FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
+
+        if (entity is null)
+        {
+            return null;
+        }
+
+        entity.ServiceName = serviceName;
+        entity.Username = username;
+        entity.Password = password;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return MapToResponse(entity);
+    }
+
+    /// <summary>
     /// Deletes a saved password entry by its identifier.
     /// </summary>
     public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)

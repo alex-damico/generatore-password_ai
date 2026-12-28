@@ -27,6 +27,10 @@ class SavedPasswordsController extends ChangeNotifier {
   String? _detailErrorMessage;
   bool _isSelectedPasswordVisible = false;
 
+  bool _isEditingSelected = false;
+  bool _isUpdating = false;
+  String? _editErrorMessage;
+
   bool _isSaving = false;
   String? _saveErrorMessage;
   String? _saveSuccessMessage;
@@ -45,6 +49,10 @@ class SavedPasswordsController extends ChangeNotifier {
   bool get isLoadingDetail => _isLoadingDetail;
   String? get detailErrorMessage => _detailErrorMessage;
   bool get isSelectedPasswordVisible => _isSelectedPasswordVisible;
+
+  bool get isEditingSelected => _isEditingSelected;
+  bool get isUpdating => _isUpdating;
+  String? get editErrorMessage => _editErrorMessage;
 
   bool get isSaving => _isSaving;
   String? get saveErrorMessage => _saveErrorMessage;
@@ -142,6 +150,7 @@ class SavedPasswordsController extends ChangeNotifier {
 
     _isLoadingList = true;
     _listErrorMessage = null;
+    _resetEditingState();
     _safeNotifyListeners();
 
     try {
@@ -154,10 +163,17 @@ class SavedPasswordsController extends ChangeNotifier {
 
       _items = fetched;
 
-      // Clear selection if the previously selected item no longer exists.
-      if (_selectedItemId != null &&
-          !_items.any((item) => item.id == _selectedItemId)) {
-        _resetSelection();
+      // Clear selection if the previously selected item no longer exists,
+      // or refresh the cached detail when it is still present.
+      if (_selectedItemId != null) {
+        final matchingIndex = _items.indexWhere(
+          (item) => item.id == _selectedItemId,
+        );
+        if (matchingIndex == -1) {
+          _resetSelection();
+        } else if (_selectedDetail != null) {
+          _selectedDetail = _items[matchingIndex];
+        }
       }
     } on SavedPasswordException catch (error) {
       if (requestVersion != _listRequestVersion) {
@@ -190,6 +206,7 @@ class SavedPasswordsController extends ChangeNotifier {
     _selectedDetail = null;
     _detailErrorMessage = null;
     _isSelectedPasswordVisible = false;
+    _resetEditingState();
     _isLoadingDetail = true;
     _safeNotifyListeners();
 
@@ -229,6 +246,98 @@ class SavedPasswordsController extends ChangeNotifier {
     _safeNotifyListeners();
   }
 
+  /// Enters edit mode for the currently selected saved service.
+  void startEditingSelected() {
+    final detail = _selectedDetail;
+    if (detail == null || _isLoadingDetail || isDeleting(detail.id)) {
+      return;
+    }
+    _isEditingSelected = true;
+    _editErrorMessage = null;
+    _safeNotifyListeners();
+  }
+
+  /// Exits edit mode without saving changes.
+  void cancelEditing() {
+    if (_isUpdating) {
+      return;
+    }
+    if (!_isEditingSelected && _editErrorMessage == null) {
+      return;
+    }
+    _resetEditingState();
+    _safeNotifyListeners();
+  }
+
+  /// Clears inline edit validation or API error feedback when inputs change.
+  void clearEditError() {
+    if (_editErrorMessage == null) {
+      return;
+    }
+    _editErrorMessage = null;
+    _safeNotifyListeners();
+  }
+
+  /// Validates and persists changes to the currently selected saved service via
+  /// `PUT /saved-passwords/{id}`. Returns `true` when updated successfully.
+  Future<bool> updateSelectedSavedPassword({
+    required String serviceName,
+    required String username,
+    required String password,
+  }) async {
+    final detail = _selectedDetail;
+    if (_isUpdating || !_isEditingSelected || detail == null) {
+      return false;
+    }
+
+    final trimmedServiceName = serviceName.trim();
+    final trimmedUsername = username.trim();
+    final trimmedPassword = password.trim();
+
+    if (trimmedServiceName.isEmpty ||
+        trimmedUsername.isEmpty ||
+        trimmedPassword.isEmpty) {
+      _editErrorMessage = AppStrings.editValidationError;
+      _safeNotifyListeners();
+      return false;
+    }
+
+    final targetId = detail.id;
+    _isUpdating = true;
+    _editErrorMessage = null;
+    _safeNotifyListeners();
+
+    try {
+      final updated = await _service.updateSavedPassword(
+        id: targetId,
+        serviceName: trimmedServiceName,
+        username: trimmedUsername,
+        password: password,
+      );
+      _items = _items
+          .map((item) => item.id == updated.id ? updated : item)
+          .toList();
+      if (_selectedItemId == updated.id) {
+        _selectedDetail = updated;
+        _resetEditingState();
+      }
+      return true;
+    } on SavedPasswordException catch (error) {
+      if (_selectedItemId == targetId) {
+        _editErrorMessage = error.message;
+      }
+      return false;
+    } catch (_) {
+      if (_selectedItemId == targetId) {
+        _editErrorMessage = AppStrings.networkError;
+      }
+      return false;
+    } finally {
+      _isUpdating = false;
+      _safeNotifyListeners();
+    }
+  }
+
   /// Deletes a saved service via `DELETE /saved-passwords/{id}`.
   /// Returns `true` when deleted successfully.
   Future<bool> deleteSavedPassword(int id) async {
@@ -239,6 +348,9 @@ class SavedPasswordsController extends ChangeNotifier {
     _deletingIds.add(id);
     _detailErrorMessage = null;
     _listErrorMessage = null;
+    if (_selectedItemId == id) {
+      _resetEditingState();
+    }
     _safeNotifyListeners();
 
     try {
@@ -283,6 +395,12 @@ class SavedPasswordsController extends ChangeNotifier {
     _isLoadingDetail = false;
     _detailErrorMessage = null;
     _isSelectedPasswordVisible = false;
+    _resetEditingState();
+  }
+
+  void _resetEditingState() {
+    _isEditingSelected = false;
+    _editErrorMessage = null;
   }
 
   void _safeNotifyListeners() {

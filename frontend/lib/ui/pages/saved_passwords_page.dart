@@ -82,6 +82,23 @@ class _SavedPasswordsPageState extends State<SavedPasswordsPage> {
     }
   }
 
+  Future<void> _saveEdit(
+    BuildContext context, {
+    required String serviceName,
+    required String username,
+    required String password,
+  }) async {
+    final updated = await _controller.updateSelectedSavedPassword(
+      serviceName: serviceName,
+      username: username,
+      password: password,
+    );
+    if (!updated || !context.mounted) {
+      return;
+    }
+    _showSnackBar(context, AppStrings.serviceUpdatedSnackbar);
+  }
+
   Future<void> _deleteItem(BuildContext context, int id) async {
     final deleted = await _controller.deleteSavedPassword(id);
     if (!deleted || !context.mounted) {
@@ -312,6 +329,9 @@ class _SavedPasswordsPageState extends State<SavedPasswordsPage> {
       detail: detail,
       detailErrorMessage: isSelected ? _controller.detailErrorMessage : null,
       isPasswordVisible: isSelected && _controller.isSelectedPasswordVisible,
+      isEditing: isSelected && _controller.isEditingSelected,
+      isUpdating: isSelected && _controller.isUpdating,
+      editErrorMessage: isSelected ? _controller.editErrorMessage : null,
       isDeleting: _controller.isDeleting(id),
       onTap: () => unawaited(_controller.toggleSelectItem(id)),
       onTogglePasswordVisibility: _controller.toggleSelectedPasswordVisibility,
@@ -319,6 +339,17 @@ class _SavedPasswordsPageState extends State<SavedPasswordsPage> {
         final passwordToCopy = detail?.password ?? item.password;
         unawaited(_copyPassword(context, passwordToCopy));
       },
+      onStartEdit: _controller.startEditingSelected,
+      onEditInputChanged: _controller.clearEditError,
+      onSaveEdit: (serviceName, username, password) => unawaited(
+        _saveEdit(
+          context,
+          serviceName: serviceName,
+          username: username,
+          password: password,
+        ),
+      ),
+      onCancelEdit: _controller.cancelEditing,
       onDelete: () => unawaited(_deleteItem(context, id)),
     );
   }

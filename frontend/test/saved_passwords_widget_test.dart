@@ -214,6 +214,7 @@ void main() {
       expect(find.text('Creata il'), findsOneWidget);
       expect(find.text('Mostra password'), findsOneWidget);
       expect(find.text('Copia'), findsOneWidget);
+      expect(find.text('Modifica'), findsOneWidget);
       expect(find.text('Elimina'), findsOneWidget);
 
       // Password is masked by default
@@ -309,6 +310,7 @@ void main() {
         expect(find.bySemanticsLabel('Creata il'), findsOneWidget);
         expect(find.bySemanticsLabel('Mostra password'), findsOneWidget);
         expect(find.bySemanticsLabel('Copia'), findsOneWidget);
+        expect(find.bySemanticsLabel('Modifica'), findsOneWidget);
         expect(find.bySemanticsLabel('Elimina'), findsOneWidget);
         expect(
           find.bySemanticsLabel('VisibleOnlyWhenRevealed1!'),
@@ -478,6 +480,278 @@ void main() {
           find.bySemanticsLabel('Nessun risultato trovato'),
           findsOneWidget,
         );
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Edits a saved service: validates empty inputs, supports cancel, saves via PUT, shows SnackBar and updated values',
+    (WidgetTester tester) async {
+      Map<String, dynamic>? putPayload;
+      var putCount = 0;
+
+      var storedEntry = <String, dynamic>{
+        'id': 10,
+        'serviceName': 'GitHub',
+        'username': 'mario.rossi',
+        'password': 'OldPassword1!',
+        'createdAt': '2026-12-06T11:00:00Z',
+      };
+
+      final savedClient = MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == '/saved-passwords') {
+          return http.Response(jsonEncode([storedEntry]), 200);
+        }
+        if (request.method == 'GET' &&
+            request.url.path == '/saved-passwords/10') {
+          return http.Response(jsonEncode(storedEntry), 200);
+        }
+        if (request.method == 'PUT' &&
+            request.url.path == '/saved-passwords/10') {
+          putCount++;
+          putPayload = jsonDecode(request.body) as Map<String, dynamic>;
+          storedEntry = {
+            ...storedEntry,
+            'serviceName': putPayload!['serviceName'],
+            'username': putPayload!['username'],
+            'password': putPayload!['password'],
+          };
+          return http.Response(jsonEncode(storedEntry), 200);
+        }
+        return http.Response(jsonEncode({'error': 'Unexpected request'}), 500);
+      });
+
+      await tester.pumpWidget(
+        PasswordGeneratorApp(
+          savedPasswordService: HttpSavedPasswordService(client: savedClient),
+        ),
+      );
+
+      await tester.tap(find.text('Servizi Salvati'));
+      await tester.pumpAndSettle();
+
+      // Open detail card
+      await tester.tap(find.text('GitHub'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Modifica'), findsOneWidget);
+
+      // Enter edit mode
+      await tester.ensureVisible(find.text('Modifica'));
+      await tester.tap(find.text('Modifica'));
+      await tester.pumpAndSettle();
+
+      final serviceField = find.widgetWithText(TextField, 'Nome Servizio');
+      final usernameField = find.widgetWithText(TextField, 'Username');
+      final passwordField = find.widgetWithText(TextField, 'Password');
+
+      expect(serviceField, findsOneWidget);
+      expect(usernameField, findsOneWidget);
+      expect(passwordField, findsOneWidget);
+      expect(find.text('Salva modifiche'), findsOneWidget);
+      expect(find.text('Annulla'), findsOneWidget);
+
+      // Fields are pre-filled with current values
+      expect(tester.widget<TextField>(serviceField).controller?.text, 'GitHub');
+      expect(
+        tester.widget<TextField>(usernameField).controller?.text,
+        'mario.rossi',
+      );
+      expect(
+        tester.widget<TextField>(passwordField).controller?.text,
+        'OldPassword1!',
+      );
+
+      // Client-side validation when a required field is cleared
+      await tester.enterText(serviceField, '   ');
+      await tester.ensureVisible(find.text('Salva modifiche'));
+      await tester.tap(find.text('Salva modifiche'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Inserisci nome servizio, username e password'),
+        findsOneWidget,
+      );
+      expect(putCount, 0);
+
+      // Cancel exits edit mode and leaves original values unchanged
+      await tester.ensureVisible(find.text('Annulla'));
+      await tester.tap(find.text('Annulla'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Modifica'), findsOneWidget);
+      expect(find.text('Salva modifiche'), findsNothing);
+      expect(find.text('GitHub'), findsNWidgets(2));
+      expect(find.text('mario.rossi'), findsNWidgets(2));
+
+      // Re-open edit mode and save updated values
+      await tester.ensureVisible(find.text('Modifica'));
+      await tester.tap(find.text('Modifica'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(serviceField, 'GitHub Enterprise');
+      await tester.enterText(usernameField, 'mario.updated');
+      await tester.enterText(passwordField, 'NewSecretPassword99!');
+
+      await tester.ensureVisible(find.text('Salva modifiche'));
+      await tester.tap(find.text('Salva modifiche'));
+      await tester.pumpAndSettle();
+
+      expect(putCount, 1);
+      expect(putPayload, {
+        'serviceName': 'GitHub Enterprise',
+        'username': 'mario.updated',
+        'password': 'NewSecretPassword99!',
+      });
+      expect(find.text('Servizio aggiornato'), findsOneWidget);
+
+      // Card stays expanded in view mode showing updated values
+      expect(find.text('Modifica'), findsOneWidget);
+      expect(find.text('Salva modifiche'), findsNothing);
+      expect(find.text('GitHub Enterprise'), findsNWidgets(2));
+      expect(find.text('mario.updated'), findsNWidgets(2));
+      expect(find.text('NewSecretPassword99!'), findsNothing);
+
+      // Dismiss SnackBar and reveal password to verify updated password
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Mostra password'));
+      await tester.tap(find.text('Mostra password'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('NewSecretPassword99!'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Keeps edit mode open and displays API error when PUT fails', (
+    WidgetTester tester,
+  ) async {
+    const entry = {
+      'id': 11,
+      'serviceName': 'GitLab',
+      'username': 'anna.bianchi',
+      'password': 'InitialPassword1!',
+      'createdAt': '2026-12-06T11:00:00Z',
+    };
+
+    final savedClient = MockClient((request) async {
+      if (request.method == 'GET' && request.url.path == '/saved-passwords') {
+        return http.Response(jsonEncode([entry]), 200);
+      }
+      if (request.method == 'GET' &&
+          request.url.path == '/saved-passwords/11') {
+        return http.Response(jsonEncode(entry), 200);
+      }
+      if (request.method == 'PUT' &&
+          request.url.path == '/saved-passwords/11') {
+        return http.Response(
+          jsonEncode({'error': 'Service name exceeds 100 characters.'}),
+          400,
+        );
+      }
+      return http.Response('[]', 200);
+    });
+
+    await tester.pumpWidget(
+      PasswordGeneratorApp(
+        savedPasswordService: HttpSavedPasswordService(client: savedClient),
+      ),
+    );
+
+    await tester.tap(find.text('Servizi Salvati'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('GitLab'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Modifica'));
+    await tester.tap(find.text('Modifica'));
+    await tester.pumpAndSettle();
+
+    final serviceField = find.widgetWithText(TextField, 'Nome Servizio');
+    await tester.enterText(serviceField, 'GitLab Edited');
+
+    await tester.ensureVisible(find.text('Salva modifiche'));
+    await tester.tap(find.text('Salva modifiche'));
+    await tester.pumpAndSettle();
+
+    // Error message is displayed and user's draft edits remain intact
+    expect(find.text('Service name exceeds 100 characters.'), findsOneWidget);
+    expect(find.text('Salva modifiche'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(serviceField).controller?.text,
+      'GitLab Edited',
+    );
+  });
+
+  testWidgets(
+    'Exposes edit mode labels in the semantics tree for E2E accessibility',
+    (WidgetTester tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        const entry = {
+          'id': 12,
+          'serviceName': 'Bitbucket',
+          'username': 'luca.verdi',
+          'password': 'BitbucketPassword1!',
+          'createdAt': '2026-12-06T11:00:00Z',
+        };
+
+        final savedClient = MockClient((request) async {
+          if (request.method == 'GET' &&
+              request.url.path == '/saved-passwords') {
+            return http.Response(jsonEncode([entry]), 200);
+          }
+          if (request.method == 'GET' &&
+              request.url.path == '/saved-passwords/12') {
+            return http.Response(jsonEncode(entry), 200);
+          }
+          return http.Response('[]', 200);
+        });
+
+        await tester.pumpWidget(
+          PasswordGeneratorApp(
+            savedPasswordService: HttpSavedPasswordService(client: savedClient),
+          ),
+        );
+
+        await tester.tap(find.text('Servizi Salvati'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Bitbucket'));
+        await tester.pumpAndSettle();
+
+        expect(find.bySemanticsLabel('Modifica'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Modifica'));
+        await tester.tap(find.text('Modifica'));
+        await tester.pumpAndSettle();
+
+        expect(
+          semanticsTreeContains(
+            tester,
+            (node) => node.label.contains('Nome Servizio'),
+          ),
+          isTrue,
+        );
+        expect(
+          semanticsTreeContains(
+            tester,
+            (node) => node.label.contains('Username'),
+          ),
+          isTrue,
+        );
+        expect(
+          semanticsTreeContains(
+            tester,
+            (node) => node.label.contains('Password'),
+          ),
+          isTrue,
+        );
+        expect(find.bySemanticsLabel('Salva modifiche'), findsOneWidget);
+        expect(find.bySemanticsLabel('Annulla'), findsOneWidget);
       } finally {
         semanticsHandle.dispose();
       }

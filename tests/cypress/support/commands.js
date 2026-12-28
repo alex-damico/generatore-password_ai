@@ -201,6 +201,27 @@ Cypress.Commands.add('setUsername', (username) => {
 });
 
 /**
+ * Sets the password input field ("Password") in the saved service edit form.
+ * @param {string} password
+ */
+Cypress.Commands.add('setEditPassword', (password) => {
+  cy.setInputField('Password', password);
+});
+
+/**
+ * Focuses a Flutter Web semantic text input field so Flutter hydrates its DOM value,
+ * then asserts that the current value matches expectedValue.
+ * @param {string} label - e.g. "Nome Servizio", "Username", "Password"
+ * @param {string|number} expectedValue
+ */
+Cypress.Commands.add('assertInputFieldValue', (label, expectedValue) => {
+  cy.getInputField(label)
+    .should('exist')
+    .click({ force: true })
+    .should('have.value', String(expectedValue));
+});
+
+/**
  * Clicks the "Salva Password" button.
  */
 Cypress.Commands.add('clickSavePassword', () => {

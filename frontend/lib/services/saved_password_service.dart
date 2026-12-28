@@ -15,6 +15,13 @@ abstract interface class SavedPasswordService {
 
   Future<SavedPassword> save(SavePasswordRequest request);
 
+  Future<SavedPassword> updateSavedPassword({
+    required int id,
+    required String serviceName,
+    required String username,
+    required String password,
+  });
+
   Future<void> delete(int id);
 
   void dispose();
@@ -95,6 +102,36 @@ class HttpSavedPasswordService implements SavedPasswordService {
     );
 
     if (response.statusCode == 201 || response.statusCode == 200) {
+      return _parseSingleResponse(response.body);
+    }
+
+    throw SavedPasswordException(
+      _extractErrorMessage(response),
+      statusCode: response.statusCode,
+    );
+  }
+
+  @override
+  Future<SavedPassword> updateSavedPassword({
+    required int id,
+    required String serviceName,
+    required String username,
+    required String password,
+  }) async {
+    final payload = SavePasswordRequest(
+      serviceName: serviceName,
+      username: username,
+      password: password,
+    );
+    final response = await _send(
+      () => _client.put(
+        _itemUri(id),
+        headers: const {'Content-Type': 'application/json'},
+        body: jsonEncode(payload.toJson()),
+      ),
+    );
+
+    if (response.statusCode == 200) {
       return _parseSingleResponse(response.body);
     }
 
