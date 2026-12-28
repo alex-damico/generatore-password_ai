@@ -140,6 +140,23 @@ In `.agents/skills/` sono state create **3 skill di progetto**, che applicano co
 3. **`watch-github-issues`** (`.agents/skills/watch-github-issues/`):
    - `SKILL.md`: combina il tool nativo `schedule` (polling cron ricorrente) con il server MCP `github-issues`, chiede conferma esplicita all'utente (*Human-in-the-Loop*), crea un branch isolato `feat/issue-<n>-<slug>`, invoca `add-full-stack-feature`, pusha il branch via SSH e genera il link PR verso `main` (`create_pull_request` con `Closes #<n>`).
 
+### Esempi di prompt per avviare le skill
+Le skill si attivano in **linguaggio naturale** (quando la richiesta corrisponde alla `description` nel frontmatter di `SKILL.md`) oppure **richiamandole esplicitamente per nome**.
+
+- **`run-e2e-suite`** (verifica full-stack e test Cypress):
+  - `"Esegui tutta la suite di test E2E Cypress"`
+  - `"Esegui solo lo spec Cypress saved-passwords.cy.js"`
+  - `"Usa la skill run-e2e-suite per verificare backend, frontend e persistenza SQLite"`
+- **`add-full-stack-feature`** (nuova funzionalità completa backend + frontend + E2E + review):
+  - `"Aggiungi un campo note opzionale ai servizi salvati (backend, frontend e test E2E)"`
+  - `"Usa la skill add-full-stack-feature per aggiungere la modifica (PUT) di una password salvata"`
+- **`watch-github-issues`** (polling delle issue approvate da `alex-damico` con `ai-task`):
+  - *Prerequisito consigliato in `agy`:* se il server MCP `github-issues` non è già attivo nella sessione, abilitalo prima con `/mcp` (seleziona `github-issues` → **Enable** / **Restart**).
+  - `"Attiva il polling delle issue GitHub"` *(default: controllo immediato + cron ogni 2 minuti)*
+  - `"Attiva il polling delle issue GitHub ogni 5 minuti"`
+  - `"Controlla se ci sono nuove issue GitHub con commento ai-task"`
+  - `"Ferma il polling delle issue GitHub"` *(termina il cron `schedule` attivo)*
+
 ---
 
 ## 6. Guida rapida: quando usare cosa?
