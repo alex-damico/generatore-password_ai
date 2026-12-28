@@ -61,7 +61,13 @@ abstract final class AppStrings {
   static const String showPasswordAction = 'Mostra password';
   static const String hidePasswordAction = 'Nascondi password';
   static const String copyAction = 'Copia';
+  static const String editAction = 'Modifica';
+  static const String saveChangesAction = 'Salva modifiche';
+  static const String cancelAction = 'Annulla';
   static const String deleteAction = 'Elimina';
+  static const String serviceUpdatedSnackbar = 'Servizio aggiornato';
+  static const String editValidationError =
+      'Inserisci nome servizio, username e password';
   static const String serviceDeletedSnackbar = 'Servizio eliminato.';
 
   static const String networkError =

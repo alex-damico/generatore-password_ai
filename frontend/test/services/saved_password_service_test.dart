@@ -245,6 +245,129 @@ void main() {
       await expectLater(service.delete(7), completes);
     });
 
+    test(
+      'updateSavedPassword sends PUT payload and returns updated item on HTTP 200',
+      () async {
+        final updatedJson = {
+          'id': 5,
+          'serviceName': 'GitHub Enterprise',
+          'username': 'mario.updated',
+          'password': 'NewPassword99!',
+          'createdAt': '2026-12-06T11:00:00Z',
+        };
+
+        final client = MockClient((request) async {
+          expect(request.method, 'PUT');
+          expect(
+            request.url.toString(),
+            'http://localhost:5000/saved-passwords/5',
+          );
+          expect(
+            request.headers['Content-Type'],
+            startsWith('application/json'),
+          );
+          expect(jsonDecode(request.body), {
+            'serviceName': 'GitHub Enterprise',
+            'username': 'mario.updated',
+            'password': 'NewPassword99!',
+          });
+          return http.Response(jsonEncode(updatedJson), 200);
+        });
+
+        final service = HttpSavedPasswordService(client: client);
+        final updated = await service.updateSavedPassword(
+          id: 5,
+          serviceName: 'GitHub Enterprise',
+          username: 'mario.updated',
+          password: 'NewPassword99!',
+        );
+
+        expect(updated.id, 5);
+        expect(updated.serviceName, 'GitHub Enterprise');
+        expect(updated.username, 'mario.updated');
+        expect(updated.password, 'NewPassword99!');
+        expect(updated.createdAt, '2026-12-06T11:00:00Z');
+      },
+    );
+
+    test('updateSavedPassword surfaces backend 400 validation error', () async {
+      final client = MockClient((_) async {
+        return http.Response(
+          jsonEncode({'error': 'Password exceeds 256 characters.'}),
+          400,
+        );
+      });
+
+      final service = HttpSavedPasswordService(client: client);
+
+      await expectLater(
+        () => service.updateSavedPassword(
+          id: 5,
+          serviceName: 'GitHub',
+          username: 'mario.rossi',
+          password: 'a' * 257,
+        ),
+        throwsA(
+          isA<SavedPasswordException>()
+              .having((e) => e.statusCode, 'statusCode', 400)
+              .having(
+                (e) => e.message,
+                'message',
+                'Password exceeds 256 characters.',
+              ),
+        ),
+      );
+    });
+
+    test('updateSavedPassword surfaces backend 404 error', () async {
+      final client = MockClient((_) async {
+        return http.Response(
+          jsonEncode({'error': 'Saved password not found.'}),
+          404,
+        );
+      });
+
+      final service = HttpSavedPasswordService(client: client);
+
+      await expectLater(
+        () => service.updateSavedPassword(
+          id: 999,
+          serviceName: 'GitHub',
+          username: 'mario.rossi',
+          password: 'NewPassword99!',
+        ),
+        throwsA(
+          isA<SavedPasswordException>()
+              .having((e) => e.statusCode, 'statusCode', 404)
+              .having((e) => e.message, 'message', 'Saved password not found.'),
+        ),
+      );
+    });
+
+    test(
+      'updateSavedPassword throws invalid response error on malformed JSON',
+      () async {
+        final client = MockClient((_) async => http.Response('invalid', 200));
+        final service = HttpSavedPasswordService(client: client);
+
+        await expectLater(
+          () => service.updateSavedPassword(
+            id: 5,
+            serviceName: 'GitHub',
+            username: 'mario.rossi',
+            password: 'NewPassword99!',
+          ),
+          throwsA(
+            isA<SavedPasswordException>().having(
+              (e) => e.message,
+              'message',
+              AppStrings.invalidResponseError,
+            ),
+          ),
+        );
+      },
+    );
+
     test('delete throws on HTTP 404', () async {
       final client = MockClient((_) async {
         return http.Response(jsonEncode({'error': 'Not found'}), 404);

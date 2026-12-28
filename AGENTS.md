@@ -40,6 +40,13 @@
       - `username`: obbligatorio (non vuoto dopo trim), massimo `150` caratteri
       - `password`: obbligatorio (non vuoto dopo trim), massimo `256` caratteri
     - **Risposta (`201 Created`):** oggetto salvato `{"id": 1, "serviceName": "...", "username": "...", "password": "...", "createdAt": "..."}`
+  - **`PUT http://localhost:5000/saved-passwords/{id}`:**
+    - **Richiesta:** `{"serviceName": "GitHub", "username": "mario.rossi", "password": "..."}`
+    - **Validazione (`400 Bad Request` -> `{"error": "..."}`):** stesse regole di `POST /saved-passwords`:
+      - `serviceName`: obbligatorio (non vuoto dopo trim), massimo `100` caratteri
+      - `username`: obbligatorio (non vuoto dopo trim), massimo `150` caratteri
+      - `password`: obbligatorio (non vuoto dopo trim), massimo `256` caratteri
+    - **Risposta:** `200 OK` con l'oggetto aggiornato `{"id": 1, "serviceName": "...", "username": "...", "password": "...", "createdAt": "..."}` (mantenendo invariati `id` e `createdAt`), oppure `404 Not Found` (`{"error": "..."}`) se l'`id` non esiste.
   - **`DELETE http://localhost:5000/saved-passwords/{id}`:**
     - **Risposta:** `204 No Content` se eliminato, `404 Not Found` (`{"error": "..."}`) se l'`id` non esiste.
 - **CORS:** Deve essere abilitato sul backend per accettare richieste dal frontend.
@@ -71,7 +78,13 @@
   - Carica l'elenco tramite `GET /saved-passwords` e mostra ogni servizio salvato; cliccando su un servizio (o aprendone il dettaglio tramite `GET /saved-passwords/{id}`) mostra tutte le informazioni contenute: `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`
   - Stato elenco vuoto (senza ricerca attiva): `"Nessun servizio salvato"`
   - Stato elenco vuoto (con ricerca attiva): `"Nessun risultato trovato"`
-  - Azioni sul singolo servizio: `"Mostra password"` / `"Nascondi password"` (password mascherata di default), `"Copia"`, `"Elimina"`
+  - Azioni sul singolo servizio: `"Mostra password"` / `"Nascondi password"` (password mascherata di default), `"Copia"`, `"Modifica"`, `"Elimina"`
+  - Modifica di un servizio nel dettaglio (aperta tramite `"Modifica"`):
+    - Campi precompilati con i valori correnti del servizio: `"Nome Servizio"`, `"Username"`, `"Password"`
+    - Pulsante salvataggio modifiche: `"Salva modifiche"` (invia `PUT /saved-passwords/{id}`)
+    - Pulsante annullamento modifica: `"Annulla"`
+    - Messaggio conferma aggiornamento: `"Servizio aggiornato"`
+    - Messaggio errore validazione UI (quando uno o più campi obbligatori sono vuoti): `"Inserisci nome servizio, username e password"`
 
 ## Convenzioni di Codice e Lingua
 - **Codice in Inglese:** Scrivi tutti i nomi di file, classi, metodi, variabili, proprietà e commenti nel codice rigorosamente in **inglese** (es. `generatePassword`, `includeNumbers`, `length`).

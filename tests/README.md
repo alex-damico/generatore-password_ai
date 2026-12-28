@@ -20,7 +20,7 @@ All code and tests are written in **English**, while end-user UI labels and stri
 - **Button Copy Password:** `"Copia password"`
 - **SnackBar Confirmation:** `"Password copiata negli appunti!"`
 - **Save Password Form:** `"Nome Servizio"`, `"Username"`, `"Salva Password"`, `"Password salvata"`, `"Inserisci nome servizio e username"`
-- **Saved Services Screen:** `"Servizi Salvati"`, `"Cerca servizio"`, `"Pulisci ricerca"`, `"Nessun servizio salvato"`, `"Nessun risultato trovato"`, `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`, `"Mostra password"`, `"Nascondi password"`, `"Copia"`, `"Elimina"`
+- **Saved Services Screen:** `"Servizi Salvati"`, `"Cerca servizio"`, `"Pulisci ricerca"`, `"Nessun servizio salvato"`, `"Nessun risultato trovato"`, `"Nome Servizio"`, `"Username"`, `"Password"`, `"Creata il"`, `"Mostra password"`, `"Nascondi password"`, `"Copia"`, `"Modifica"`, `"Salva modifiche"`, `"Annulla"`, `"Servizio aggiornato"`, `"Inserisci nome servizio, username e password"`, `"Elimina"`
 
 ### Flutter Web Semantics & Accessibility
 
@@ -30,7 +30,7 @@ A dedicated Cypress custom command (`cy.enableFlutterAccessibility()`) activates
 
 ### SQLite Database Verification via MCP (`sqlite-db`)
 
-To verify that data saved or deleted through the Flutter Web UI is persisted accurately in SQLite (`backend/data/passwords.db`), Cypress Node tasks in `cypress.config.js` communicate directly with the project's local MCP server (`.agents/plugins/sqlite-db/server.mjs`) via JSON-RPC 2.0 over stdio (`cypress/support/sqliteMcpClient.js`).
+To verify that data saved, updated, or deleted through the Flutter Web UI is persisted accurately in SQLite (`backend/data/passwords.db`), Cypress Node tasks in `cypress.config.js` communicate directly with the project's local MCP server (`.agents/plugins/sqlite-db/server.mjs`) via JSON-RPC 2.0 over stdio (`cypress/support/sqliteMcpClient.js`).
 
 Exposed Cypress commands backed by MCP tasks:
 
@@ -128,6 +128,14 @@ tests/
     - Searches an unmatched query and verifies `"Nessun risultato trovato"` is shown (and not `"Nessun servizio salvato"`), then searches `"%"` and `"_"` to confirm SQL `LIKE` wildcards are escaped and do not return all records, and finally resets via `"Pulisci ricerca"`.
 11. **Search Validation Error (`400 Bad Request` when `search` > 100 chars) & Recovery:**
     - Enters a 101-character query into `"Cerca servizio"`, asserts `GET /saved-passwords?search=...` returns `400 Bad Request` and displays `"Search query must not exceed 100 characters."` in UI, then clicks `"Pulisci ricerca"` to verify the error clears and the full list reloads.
+12. **Edit Saved Service (`"Modifica"`), Validation, Cancel Flow & SQLite MCP Verification:**
+    - Opens an existing service detail in `"Servizi Salvati"`, verifies `"Modifica"` alongside `"Mostra password"`, `"Copia"`, and `"Elimina"`, enters edit mode and confirms `"Nome Servizio"`, `"Username"`, and `"Password"` are pre-filled with the current values.
+    - Verifies client-side validation error `"Inserisci nome servizio, username e password"` when any required field is cleared (confirming zero writes in SQLite via MCP).
+    - Modifies fields and clicks `"Annulla"` to confirm the edit form closes without altering the displayed values or saved password.
+    - Re-enters `"Modifica"`, updates `"Nome Servizio"`, `"Username"`, and `"Password"`, clicks `"Salva modifiche"`, asserts `PUT /saved-passwords/{id}` returns `200 OK` preserving `id` and `createdAt`, verifies `"Servizio aggiornato"`, reveals the updated password via `"Mostra password"`, and verifies the updated row and unchanged `created_at` in SQLite via MCP `read_query`.
+13. **Edit Backend Error Handling (`400 Bad Request` & `404 Not Found`):**
+    - Submits an oversized `"Nome Servizio"` (> 100 chars) from the edit form, asserts `PUT /saved-passwords/{id}` returns `400 Bad Request` with `"Service name must not exceed 100 characters."` shown in UI while leaving SQLite untouched.
+    - Removes the backing SQLite row via MCP and submits valid changes from the edit form to verify `PUT /saved-passwords/{id}` returns `404 Not Found`, displays `"Saved password with id <id> was not found."` in UI, and inserts no spurious rows.
 
 ---
 

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Backend.Models;
 using Backend.Persistence;
 using Backend.Services;
@@ -164,54 +165,53 @@ app.MapPost("/saved-passwords", async (
     SavedPasswordRepository repository,
     CancellationToken cancellationToken) =>
 {
-    if (request is null)
+    if (!TryValidateSavedPasswordRequest(request, out var validated, out var validationError))
     {
-        return Results.BadRequest(new ErrorResponse("Request body is required."));
+        return Results.BadRequest(validationError);
     }
 
-    string serviceName = request.ServiceName?.Trim() ?? string.Empty;
-    if (string.IsNullOrEmpty(serviceName))
-    {
-        return Results.BadRequest(new ErrorResponse("Service name is required."));
-    }
-
-    if (serviceName.Length > SavedPasswordRepository.MaxServiceNameLength)
-    {
-        return Results.BadRequest(new ErrorResponse(
-            $"Service name must not exceed {SavedPasswordRepository.MaxServiceNameLength} characters."));
-    }
-
-    string username = request.Username?.Trim() ?? string.Empty;
-    if (string.IsNullOrEmpty(username))
-    {
-        return Results.BadRequest(new ErrorResponse("Username is required."));
-    }
-
-    if (username.Length > SavedPasswordRepository.MaxUsernameLength)
-    {
-        return Results.BadRequest(new ErrorResponse(
-            $"Username must not exceed {SavedPasswordRepository.MaxUsernameLength} characters."));
-    }
-
-    string? password = request.Password;
-    if (string.IsNullOrWhiteSpace(password))
-    {
-        return Results.BadRequest(new ErrorResponse("Password is required."));
-    }
-
-    if (password.Length > SavedPasswordRepository.MaxPasswordLength)
-    {
-        return Results.BadRequest(new ErrorResponse(
-            $"Password must not exceed {SavedPasswordRepository.MaxPasswordLength} characters."));
-    }
-
-    var created = await repository.CreateAsync(serviceName, username, password, cancellationToken);
+    var created = await repository.CreateAsync(
+        validated.ServiceName,
+        validated.Username,
+        validated.Password,
+        cancellationToken);
     return Results.Created($"/saved-passwords/{created.Id}", created);
 })
 .WithName("CreateSavedPassword")
 .WithSummary("Save a generated password for a service and username")
 .Produces<SavedPasswordResponse>(StatusCodes.Status201Created)
 .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
+
+app.MapPut("/saved-passwords/{id:long}", async (
+    long id,
+    UpdateSavedPasswordRequest? request,
+    SavedPasswordRepository repository,
+    CancellationToken cancellationToken) =>
+{
+    if (!TryValidateSavedPasswordRequest(request, out var validated, out var validationError))
+    {
+        return Results.BadRequest(validationError);
+    }
+
+    var updated = await repository.UpdateAsync(
+        id,
+        validated.ServiceName,
+        validated.Username,
+        validated.Password,
+        cancellationToken);
+
+    if (updated is null)
+    {
+        return Results.NotFound(new ErrorResponse($"Saved password with id {id} was not found."));
+    }
+
+    return Results.Ok(updated);
+})
+.WithName("UpdateSavedPassword")
+.WithSummary("Update an existing saved password by id")
+.Produces<SavedPasswordResponse>(StatusCodes.Status200OK)
+.Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+.Produces<ErrorResponse>(StatusCodes.Status404NotFound);
 
 app.MapDelete("/saved-passwords/{id:long}", async (long id, SavedPasswordRepository repository, CancellationToken cancellationToken) =>
 {
@@ -229,6 +229,66 @@ app.MapDelete("/saved-passwords/{id:long}", async (long id, SavedPasswordReposit
 .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
 
 app.Run();
+
+static bool TryValidateSavedPasswordRequest(
+    ISavedPasswordRequest? request,
+    [NotNullWhen(true)] out ValidatedSavedPasswordInput? validated,
+    [NotNullWhen(false)] out ErrorResponse? error)
+{
+    validated = null;
+
+    if (request is null)
+    {
+        error = new ErrorResponse("Request body is required.");
+        return false;
+    }
+
+    string serviceName = request.ServiceName?.Trim() ?? string.Empty;
+    if (string.IsNullOrEmpty(serviceName))
+    {
+        error = new ErrorResponse("Service name is required.");
+        return false;
+    }
+
+    if (serviceName.Length > SavedPasswordRepository.MaxServiceNameLength)
+    {
+        error = new ErrorResponse(
+            $"Service name must not exceed {SavedPasswordRepository.MaxServiceNameLength} characters.");
+        return false;
+    }
+
+    string username = request.Username?.Trim() ?? string.Empty;
+    if (string.IsNullOrEmpty(username))
+    {
+        error = new ErrorResponse("Username is required.");
+        return false;
+    }
+
+    if (username.Length > SavedPasswordRepository.MaxUsernameLength)
+    {
+        error = new ErrorResponse(
+            $"Username must not exceed {SavedPasswordRepository.MaxUsernameLength} characters.");
+        return false;
+    }
+
+    string? password = request.Password;
+    if (string.IsNullOrWhiteSpace(password))
+    {
+        error = new ErrorResponse("Password is required.");
+        return false;
+    }
+
+    if (password.Length > SavedPasswordRepository.MaxPasswordLength)
+    {
+        error = new ErrorResponse(
+            $"Password must not exceed {SavedPasswordRepository.MaxPasswordLength} characters.");
+        return false;
+    }
+
+    validated = new ValidatedSavedPasswordInput(serviceName, username, password);
+    error = null;
+    return true;
+}
 
 static string ResolveDatabasePath(IConfiguration configuration, string contentRootPath)
 {
@@ -256,3 +316,5 @@ static string ResolveDatabasePath(IConfiguration configuration, string contentRo
 
     return Path.Combine(contentRootPath, "data", "passwords.db");
 }
+
+sealed record ValidatedSavedPasswordInput(string ServiceName, string Username, string Password);

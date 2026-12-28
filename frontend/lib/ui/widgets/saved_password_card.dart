@@ -6,7 +6,7 @@ import '../../core/utils/date_formatter.dart';
 import '../../models/saved_password.dart';
 import 'error_banner.dart';
 
-/// Displays a saved service summary row and an expandable detail panel with actions.
+/// Displays a saved service summary row and an expandable detail/edit panel with actions.
 class SavedPasswordCard extends StatelessWidget {
   const SavedPasswordCard({
     required this.item,
@@ -15,10 +15,17 @@ class SavedPasswordCard extends StatelessWidget {
     required this.detail,
     required this.detailErrorMessage,
     required this.isPasswordVisible,
+    required this.isEditing,
+    required this.isUpdating,
+    required this.editErrorMessage,
     required this.isDeleting,
     required this.onTap,
     required this.onTogglePasswordVisibility,
     required this.onCopyPassword,
+    required this.onStartEdit,
+    required this.onEditInputChanged,
+    required this.onSaveEdit,
+    required this.onCancelEdit,
     required this.onDelete,
     super.key,
   });
@@ -29,10 +36,18 @@ class SavedPasswordCard extends StatelessWidget {
   final SavedPassword? detail;
   final String? detailErrorMessage;
   final bool isPasswordVisible;
+  final bool isEditing;
+  final bool isUpdating;
+  final String? editErrorMessage;
   final bool isDeleting;
   final VoidCallback onTap;
   final VoidCallback onTogglePasswordVisibility;
   final VoidCallback onCopyPassword;
+  final VoidCallback onStartEdit;
+  final VoidCallback onEditInputChanged;
+  final void Function(String serviceName, String username, String password)
+  onSaveEdit;
+  final VoidCallback onCancelEdit;
   final VoidCallback onDelete;
 
   @override
@@ -60,7 +75,7 @@ class SavedPasswordCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            onTap: onTap,
+            onTap: isUpdating ? null : onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
@@ -166,6 +181,18 @@ class SavedPasswordCard extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    if (isEditing) {
+      return _SavedPasswordEditForm(
+        key: ValueKey('edit-form-${resolved.id}'),
+        initialItem: resolved,
+        isUpdating: isUpdating,
+        errorMessage: editErrorMessage,
+        onInputChanged: onEditInputChanged,
+        onSave: onSaveEdit,
+        onCancel: onCancelEdit,
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -216,6 +243,11 @@ class SavedPasswordCard extends StatelessWidget {
               label: const Text(AppStrings.copyAction),
             ),
             OutlinedButton.icon(
+              onPressed: isDeleting ? null : onStartEdit,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text(AppStrings.editAction),
+            ),
+            OutlinedButton.icon(
               onPressed: isDeleting ? null : onDelete,
               style: OutlinedButton.styleFrom(
                 foregroundColor: colors.errorText,
@@ -232,6 +264,143 @@ class SavedPasswordCard extends StatelessWidget {
                     )
                   : const Icon(Icons.delete_outline_rounded, size: 18),
               label: const Text(AppStrings.deleteAction),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SavedPasswordEditForm extends StatefulWidget {
+  const _SavedPasswordEditForm({
+    required this.initialItem,
+    required this.isUpdating,
+    required this.errorMessage,
+    required this.onInputChanged,
+    required this.onSave,
+    required this.onCancel,
+    super.key,
+  });
+
+  final SavedPassword initialItem;
+  final bool isUpdating;
+  final String? errorMessage;
+  final VoidCallback onInputChanged;
+  final void Function(String serviceName, String username, String password)
+  onSave;
+  final VoidCallback onCancel;
+
+  @override
+  State<_SavedPasswordEditForm> createState() => _SavedPasswordEditFormState();
+}
+
+class _SavedPasswordEditFormState extends State<_SavedPasswordEditForm> {
+  late final TextEditingController _serviceNameController;
+  late final TextEditingController _usernameController;
+  late final TextEditingController _passwordController;
+
+  @override
+  void initState() {
+    super.initState();
+    _serviceNameController = TextEditingController(
+      text: widget.initialItem.serviceName,
+    );
+    _usernameController = TextEditingController(
+      text: widget.initialItem.username,
+    );
+    _passwordController = TextEditingController(
+      text: widget.initialItem.password,
+    );
+  }
+
+  @override
+  void dispose() {
+    _serviceNameController.dispose();
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (widget.isUpdating) {
+      return;
+    }
+    widget.onSave(
+      _serviceNameController.text,
+      _usernameController.text,
+      _passwordController.text,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _serviceNameController,
+          enabled: !widget.isUpdating,
+          textInputAction: TextInputAction.next,
+          onChanged: (_) => widget.onInputChanged(),
+          decoration: const InputDecoration(
+            labelText: AppStrings.serviceNameLabel,
+            prefixIcon: Icon(Icons.apps_rounded),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _usernameController,
+          enabled: !widget.isUpdating,
+          textInputAction: TextInputAction.next,
+          onChanged: (_) => widget.onInputChanged(),
+          decoration: const InputDecoration(
+            labelText: AppStrings.usernameLabel,
+            prefixIcon: Icon(Icons.person_outline_rounded),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _passwordController,
+          enabled: !widget.isUpdating,
+          textInputAction: TextInputAction.done,
+          style: const TextStyle(fontFamily: 'monospace'),
+          onChanged: (_) => widget.onInputChanged(),
+          onSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(
+            labelText: AppStrings.passwordFieldLabel,
+            prefixIcon: Icon(Icons.key_outlined),
+          ),
+        ),
+        if (widget.errorMessage != null) ...[
+          const SizedBox(height: 12),
+          ErrorBanner(message: widget.errorMessage!),
+        ],
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: widget.isUpdating ? null : _submit,
+              icon: widget.isUpdating
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: theme.colorScheme.primary,
+                      ),
+                    )
+                  : const Icon(Icons.check_rounded, size: 18),
+              label: const Text(AppStrings.saveChangesAction),
+            ),
+            OutlinedButton.icon(
+              onPressed: widget.isUpdating ? null : widget.onCancel,
+              icon: const Icon(Icons.close_rounded, size: 18),
+              label: const Text(AppStrings.cancelAction),
             ),
           ],
         ),

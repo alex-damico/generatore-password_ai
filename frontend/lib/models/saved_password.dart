@@ -62,7 +62,7 @@ final class SavedPassword {
       'SavedPassword(id: $id, serviceName: "$serviceName", username: "$username", createdAt: "$createdAt")';
 }
 
-/// Request payload sent to `POST /saved-passwords`.
+/// Request payload sent to `POST /saved-passwords` and `PUT /saved-passwords/{id}`.
 final class SavePasswordRequest {
   const SavePasswordRequest({
     required this.serviceName,

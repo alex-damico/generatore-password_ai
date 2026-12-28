@@ -87,6 +87,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     cy.intercept('GET', /\/saved-passwords$/).as('getSavedPasswordsRequest');
     cy.intercept('GET', /\/saved-passwords\/\d+$/).as('getSavedPasswordDetailRequest');
     cy.intercept('POST', '**/saved-passwords').as('savePasswordRequest');
+    cy.intercept('PUT', /\/saved-passwords\/\d+$/).as('updateSavedPasswordRequest');
     cy.intercept('DELETE', '**/saved-passwords/*').as('deleteSavedPasswordRequest');
 
     visitAppWithClipboardStub();
@@ -366,6 +367,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
 
       cy.assertUiTextVisible('Mostra password');
       cy.assertUiTextVisible('Copia');
+      cy.assertUiTextVisible('Modifica');
       cy.assertUiTextVisible('Elimina');
 
       // 5. Reveal password via "Mostra password"
@@ -767,5 +769,247 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     cy.assertUiTextNotPresent('Pulisci ricerca');
     cy.assertUiTextVisible('GitHub');
     cy.assertUiTextVisible('mario.rossi');
+  });
+
+  it('validates required fields, cancels edits without persisting, and updates a saved service via "Modifica" with SQLite MCP verification', () => {
+    const missingEditFieldsError = 'Inserisci nome servizio, username e password';
+    const updatedServiceName = 'Bitbucket Cloud';
+    const updatedUsername = 'luigi.verdi';
+    const updatedPassword = 'Updated#Pass2026!';
+    let originalSaved;
+
+    // 1. Save a service through the Generator UI and open its detail view in "Servizi Salvati"
+    saveServiceViaUi('GitHub', 'mario.rossi', (created) => {
+      originalSaved = created;
+    });
+
+    cy.navigateTo('Servizi Salvati');
+    cy.wait('@getSavedPasswordsRequest').then((listInterception) => {
+      expect(listInterception.response.statusCode).to.equal(200);
+      expect(listInterception.response.body).to.have.length(1);
+    });
+
+    cy.clickSavedService('GitHub', 'mario.rossi');
+    cy.wait('@getSavedPasswordDetailRequest').then((detailInterception) => {
+      expect(detailInterception.request.url).to.match(
+        new RegExp(`/saved-passwords/${originalSaved.id}$`)
+      );
+      expect(detailInterception.response.statusCode).to.equal(200);
+
+      // 2. Verify "Modifica" action button is visible alongside all other detail actions
+      cy.assertUiTextVisible('Mostra password');
+      cy.assertUiTextVisible('Copia');
+      cy.assertUiTextVisible('Modifica');
+      cy.assertUiTextVisible('Elimina');
+
+      // 3. Enter edit mode and verify all three fields are pre-filled with current service values
+      cy.clickButtonByExactLabel('Modifica');
+      cy.assertUiTextVisible('Salva modifiche');
+      cy.assertUiTextVisible('Annulla');
+
+      cy.assertInputFieldValue('Nome Servizio', originalSaved.serviceName);
+      cy.assertInputFieldValue('Username', originalSaved.username);
+      cy.assertInputFieldValue('Password', originalSaved.password);
+
+      // 4. Test client-side validation when clearing required fields
+      cy.setServiceName('');
+      cy.clickButtonByExactLabel('Salva modifiche');
+      cy.assertErrorVisible(missingEditFieldsError);
+
+      cy.setServiceName(originalSaved.serviceName);
+      cy.assertErrorNotPresent(missingEditFieldsError);
+
+      cy.setUsername('');
+      cy.clickButtonByExactLabel('Salva modifiche');
+      cy.assertErrorVisible(missingEditFieldsError);
+
+      cy.setUsername(originalSaved.username);
+      cy.assertErrorNotPresent(missingEditFieldsError);
+
+      cy.setEditPassword('');
+      cy.clickButtonByExactLabel('Salva modifiche');
+      cy.assertErrorVisible(missingEditFieldsError);
+
+      // Verify no update was persisted to SQLite while validation failed
+      cy.mcpReadQuery(
+        `SELECT id, service_name, username, password, created_at FROM saved_passwords WHERE id = ${Number(
+          originalSaved.id
+        )};`
+      ).then((dbResult) => {
+        expect(dbResult.rowCount).to.equal(1);
+        expect(dbResult.rows[0]).to.deep.equal({
+          id: originalSaved.id,
+          service_name: originalSaved.serviceName,
+          username: originalSaved.username,
+          password: originalSaved.password,
+          created_at: originalSaved.createdAt,
+        });
+      });
+
+      // 5. Modify fields and click "Annulla" to verify edit form closes without changing data
+      cy.setServiceName('Draft Service');
+      cy.setUsername('draft.user');
+      cy.setEditPassword('DraftPass!99');
+      cy.assertErrorNotPresent(missingEditFieldsError);
+
+      cy.clickButtonByExactLabel('Annulla');
+
+      cy.assertUiTextNotPresent('Salva modifiche');
+      cy.assertUiTextNotPresent('Annulla');
+      cy.assertUiTextVisible('Modifica');
+      cy.assertUiTextVisible(originalSaved.serviceName);
+      cy.assertUiTextVisible(originalSaved.username);
+      cy.assertUiTextNotPresent('Draft Service');
+      cy.assertUiTextNotPresent('draft.user');
+
+      cy.clickButtonByExactLabel('Mostra password');
+      cy.assertUiTextVisible(originalSaved.password);
+      cy.assertUiTextNotPresent('DraftPass!99');
+      cy.clickButtonByExactLabel('Nascondi password');
+
+      // 6. Re-open "Modifica", confirm original values are restored, and save updated values
+      cy.clickButtonByExactLabel('Modifica');
+      cy.assertInputFieldValue('Nome Servizio', originalSaved.serviceName);
+      cy.assertInputFieldValue('Username', originalSaved.username);
+      cy.assertInputFieldValue('Password', originalSaved.password);
+
+      // Include outer whitespace on service name and username to verify trimming on PUT
+      cy.setServiceName(`  ${updatedServiceName}  `);
+      cy.setUsername(`  ${updatedUsername}  `);
+      cy.setEditPassword(updatedPassword);
+      cy.clickButtonByExactLabel('Salva modifiche');
+
+      cy.wait('@updateSavedPasswordRequest').then((updateInterception) => {
+        expect(updateInterception.request.url).to.match(
+          new RegExp(`/saved-passwords/${originalSaved.id}$`)
+        );
+
+        const requestPayload = parseRequestBody(updateInterception.request.body);
+        expect(requestPayload).to.deep.equal({
+          serviceName: updatedServiceName,
+          username: updatedUsername,
+          password: updatedPassword,
+        });
+
+        expect(updateInterception.response.statusCode).to.equal(200);
+        expect(updateInterception.response.body).to.deep.equal({
+          id: originalSaved.id,
+          serviceName: updatedServiceName,
+          username: updatedUsername,
+          password: updatedPassword,
+          createdAt: originalSaved.createdAt,
+        });
+
+        // 7. Verify SnackBar confirmation and updated detail view in UI
+        cy.assertUiTextVisible('Servizio aggiornato');
+        cy.assertUiTextNotPresent('Salva modifiche');
+        cy.assertUiTextNotPresent('Annulla');
+        cy.assertUiTextVisible(updatedServiceName);
+        cy.assertUiTextVisible(updatedUsername);
+        cy.assertUiTextNotPresent(originalSaved.serviceName);
+        cy.assertUiTextNotPresent(originalSaved.username);
+        cy.assertUiTextVisible(formatExpectedLocalDate(originalSaved.createdAt));
+
+        // Password remains masked until "Mostra password" is clicked
+        cy.assertUiTextVisible(maskedPasswordPlaceholder);
+        cy.assertUiTextNotPresent(updatedPassword);
+        cy.clickButtonByExactLabel('Mostra password');
+        cy.assertUiTextVisible(updatedPassword);
+        cy.assertUiTextNotPresent(originalSaved.password);
+
+        // 8. Verify updated row and preserved created_at in SQLite via sqlite-db MCP
+        cy.mcpReadQuery(
+          `SELECT id, service_name, username, password, created_at FROM saved_passwords WHERE id = ${Number(
+            originalSaved.id
+          )};`
+        ).then((dbResult) => {
+          expect(dbResult.rowCount).to.equal(1);
+          expect(dbResult.rows[0]).to.deep.equal({
+            id: originalSaved.id,
+            service_name: updatedServiceName,
+            username: updatedUsername,
+            password: updatedPassword,
+            created_at: originalSaved.createdAt,
+          });
+        });
+      });
+    });
+  });
+
+  it('displays backend 400 validation and 404 not-found errors during "Modifica" without corrupting SQLite', () => {
+    const oversizedServiceName = 'S'.repeat(101);
+    const expectedValidationError = 'Service name must not exceed 100 characters.';
+    let originalSaved;
+
+    // 1. Save a service through the Generator UI and open edit mode in "Servizi Salvati"
+    saveServiceViaUi('GitHub', 'mario.rossi', (created) => {
+      originalSaved = created;
+    });
+
+    cy.navigateTo('Servizi Salvati');
+    cy.wait('@getSavedPasswordsRequest').its('response.statusCode').should('equal', 200);
+
+    cy.clickSavedService('GitHub', 'mario.rossi');
+    cy.wait('@getSavedPasswordDetailRequest').then((detailInterception) => {
+      expect(detailInterception.response.statusCode).to.equal(200);
+
+      cy.clickButtonByExactLabel('Modifica');
+      cy.assertInputFieldValue('Nome Servizio', originalSaved.serviceName);
+
+      // 2. Submit an oversized service name (> 100 chars) to trigger backend 400 Bad Request
+      cy.setServiceName(oversizedServiceName);
+      cy.clickButtonByExactLabel('Salva modifiche');
+
+      cy.wait('@updateSavedPasswordRequest').then((badRequestInterception) => {
+        expect(badRequestInterception.request.url).to.match(
+          new RegExp(`/saved-passwords/${originalSaved.id}$`)
+        );
+        expect(badRequestInterception.response.statusCode).to.equal(400);
+        expect(badRequestInterception.response.body.error).to.equal(expectedValidationError);
+      });
+
+      cy.assertErrorVisible(expectedValidationError);
+      cy.assertUiTextVisible('Salva modifiche');
+
+      // Verify original row in SQLite remains untouched
+      cy.mcpReadQuery(
+        `SELECT service_name, username, password, created_at FROM saved_passwords WHERE id = ${Number(
+          originalSaved.id
+        )};`
+      ).then((dbResult) => {
+        expect(dbResult.rowCount).to.equal(1);
+        expect(dbResult.rows[0]).to.deep.equal({
+          service_name: originalSaved.serviceName,
+          username: originalSaved.username,
+          password: originalSaved.password,
+          created_at: originalSaved.createdAt,
+        });
+      });
+
+      // 3. Fix input, remove the record in SQLite, and submit to verify 404 Not Found error in UI
+      const expectedNotFoundError = `Saved password with id ${originalSaved.id} was not found.`;
+
+      cy.setServiceName('GitHub Updated');
+      cy.assertErrorNotPresent(expectedValidationError);
+
+      cy.mcpWriteQuery(`DELETE FROM saved_passwords WHERE id = ${Number(originalSaved.id)};`);
+      cy.clickButtonByExactLabel('Salva modifiche');
+
+      cy.wait('@updateSavedPasswordRequest').then((notFoundInterception) => {
+        expect(notFoundInterception.request.url).to.match(
+          new RegExp(`/saved-passwords/${originalSaved.id}$`)
+        );
+        expect(notFoundInterception.response.statusCode).to.equal(404);
+        expect(notFoundInterception.response.body.error).to.equal(expectedNotFoundError);
+      });
+
+      cy.assertErrorVisible(expectedNotFoundError);
+      cy.assertUiTextVisible('Salva modifiche');
+
+      // Confirm no spurious row was inserted
+      cy.mcpReadQuery('SELECT COUNT(*) AS total FROM saved_passwords;').then((countResult) => {
+        expect(countResult.rows[0].total).to.equal(0);
+      });
+    });
   });
 });
