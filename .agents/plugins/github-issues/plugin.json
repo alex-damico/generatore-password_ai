@@ -1,0 +1,5 @@
+{
+  "name": "github-issues",
+  "version": "1.0.0",
+  "description": "Local GitHub Issues MCP server that polls owner-approved ai-task comments on alex-damico/generatore-password_ai"
+}

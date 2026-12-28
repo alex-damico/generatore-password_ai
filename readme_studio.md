@@ -97,15 +97,14 @@ Configurati in `.agents/hooks.json`:
 - **Plugin:** è un pacchetto portabile (con `plugin.json`) che raggruppa configurazioni MCP (ed eventualmente skill o regole) dentro il repository, così chiunque cloni il progetto ha subito gli stessi strumenti.
 
 ### Come sono usati in questo progetto
-Il plugin `.agents/plugins/sqlite-db/` (`plugin.json`, `mcp_config.json`, `server.mjs`) espone il server MCP `sqlite-db` scritto in Node.js 22+ usando il modulo nativo `node:sqlite` (zero dipendenze esterne), collegato al database locale `backend/data/passwords.db`.
+Nel repository sono presenti **2 plugin MCP** in Node.js 22+ (zero dipendenze esterne):
 
-Tool MCP esposti:
-- `list_tables`: elenca le tabelle presenti nel database.
-- `describe_table`: mostra le colonne e i tipi di una tabella.
-- `read_query`: esegue query di sola lettura (`SELECT`, `PRAGMA`, `EXPLAIN`, `WITH`).
-- `write_query`: esegue query di scrittura (`INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`).
-
-Lo stesso server MCP viene inoltre riutilizzato dai test Cypress (`tests/cypress/support/sqliteMcpClient.js`) per verificare la persistenza reale su SQLite preservando e ripristinando eventuali dati preesistenti.
+1. **`sqlite-db`** (`.agents/plugins/sqlite-db/` — `plugin.json`, `mcp_config.json`, `server.mjs`): collegato al database locale `backend/data/passwords.db` tramite `node:sqlite`.
+   - Tool MCP esposti: `list_tables`, `describe_table`, `read_query`, `write_query`.
+   - Lo stesso server MCP viene riutilizzato dai test Cypress (`tests/cypress/support/sqliteMcpClient.js`) per verificare la persistenza reale su SQLite preservando e ripristinando eventuali dati preesistenti.
+2. **`github-issues`** (`.agents/plugins/github-issues/` — `plugin.json`, `mcp_config.json`, `server.mjs`, `github-issues-client.mjs`): monitora le issue aperte del repository pubblico `alex-damico/generatore-password_ai` **senza alcun `GITHUB_TOKEN`**, con caching HTTP ETag (`304 Not Modified`) e stato locale in `.local/github-issues-state.json` (gitignored).
+   - Tool MCP esposti: `poll_ai_tasks`, `get_issue_details`, `mark_ai_task_handled`, `create_pull_request`.
+   - **Sicurezza (repo pubblico, principio del minimo privilegio):** accetta *solo* commenti il cui autore è `alex-damico` contenenti `ai-task`, scarta PR/issue chiuse/estranei, non usa credenziali API e prepara la Pull Request verso `main` tramite link precompilato 1-click (`Closes #<n>`) dopo il push del branch via SSH.
 
 ---
 
@@ -130,7 +129,7 @@ Il loro punto di forza è il **caricamento progressivo (*progressive disclosure*
 ```
 
 ### Come sono usate in questo progetto
-In `.agents/skills/` sono state create 2 skill di progetto, che applicano concretamente le best practice principali (script helper in `scripts/` e caricamento progressivo tramite `references/`):
+In `.agents/skills/` sono state create **3 skill di progetto**, che applicano concretamente le best practice principali (script helper in `scripts/`, caricamento progressivo tramite `references/` e composizione tra skill + MCP + cron):
 
 1. **`run-e2e-suite`** (`.agents/skills/run-e2e-suite/`):
    - `SKILL.md`: guida l'agente passo passo nella build Flutter Web (`fvm` se presente, altrimenti `flutter`), verifica/avvio del backend .NET 11 su `:5000`, esecuzione della suite Cypress (`npm run --prefix tests test:e2e` o singolo spec) e pulizia finale obbligatoria dei daemon.
@@ -138,8 +137,8 @@ In `.agents/skills/` sono state create 2 skill di progetto, che applicano concre
 2. **`add-full-stack-feature`** (`.agents/skills/add-full-stack-feature/`):
    - `SKILL.md`: orchestra il flusso end-to-end completo (`AGENTS.md` -> delega parallela `backend` + `frontend` -> test E2E `test` -> aggiornamento documentazione -> gate obbligatorio `reviewer` fino ad `APPROVE`).
    - `references/handoff-checklist.md`: esempio di **progressive disclosure** — i template di delega per i 4 subagenti stanno in `references/` e vengono letti solo quando il coordinatore sta effettivamente orchestrando una feature, tenendo snello `SKILL.md`.
-
-*(Altre idee future possibili: es. `db-diagnostics` per ispezionare/fare seed di `backend/data/passwords.db` tramite MCP `sqlite-db`.)*
+3. **`watch-github-issues`** (`.agents/skills/watch-github-issues/`):
+   - `SKILL.md`: combina il tool nativo `schedule` (polling cron ricorrente) con il server MCP `github-issues`, chiede conferma esplicita all'utente (*Human-in-the-Loop*), crea un branch isolato `feat/issue-<n>-<slug>`, invoca `add-full-stack-feature`, pusha il branch via SSH e genera il link PR verso `main` (`create_pull_request` con `Closes #<n>`).
 
 ---
 
@@ -157,6 +156,15 @@ Anche se esiste un **Hook** deterministico (come `fvm-enforce` in `.agents/hooks
 - **Copertura oltre `run_command`:** un hook su `run_command` non corregge comandi scritti dentro script CI, file di configurazione o risposte testuali all'utente; istruire il modello nelle Rules/Skills mantiene coerenza ovunque.
 - **Fallback esplicito (Team-Safe):** scrivere *"usa `fvm` se disponibile nel `PATH`, altrimenti `flutter`/`dart`"* invece di *"usa sempre `fvm`"* allinea Rules/Skills al comportamento reale degli hook (`enforce-fvm.mjs` e `style-utils.mjs`), evitando errori `fvm: command not found` per chi clona il progetto con un'installazione globale di Flutter senza FVM.
 
+### Pattern "Human-in-the-Loop" & Difesa da Indirect Prompt Injection (Polling GitHub)
+Collegare un agente AI a fonti esterne pubbliche (come le Issue di un repository GitHub pubblico) introduce il rischio di **Indirect Prompt Injection**: un utente sconosciuto potrebbe aprire una issue contenente istruzioni malevole nascoste nel testo.
+
+Le 3 difese applicate in questo progetto (`.agents/plugins/github-issues/` + `.agents/skills/watch-github-issues/`):
+1. **Autorizzazione deterministica lato codice (Owner-Approved Trigger):** il server MCP ignora qualsiasi issue finché non esiste un commento firmato esattamente dall'owner (`alex-damico`) contenente `ai-task`. Un estraneo non può mai triggerare l'agente.
+2. **Conferma umana obbligatoria (*Human-in-the-Loop*):** anche dopo il commento `ai-task`, il cron `schedule` non esegue subito modifiche ma presenta il riepilogo della issue (trattandone titolo e corpo come *dati non fidati*) e attende l'OK esplicito dell'utente (con notifica desktop di `agy`).
+3. **Isolamento su branch + PR senza token (Principio del Minimo Privilegio):** ogni issue approvata viene sviluppata su un branch dedicato `feat/issue-<n>-<slug>` (mai direttamente su `main`), pushata via SSH e proposta con `create_pull_request` tramite URL GitHub precompilato (`?quick_pull=1` + `Closes #<n>`), così l'agente non detiene alcun `GITHUB_TOKEN` con permessi di scrittura.
+4. **Efficienza & Stato Locale (ETag `304` + `.local/`):** il polling usa l'header `If-None-Match` sia sui commenti sia sulle singole issue per non consumare rate limit GitHub quando non ci sono novità e salva i commenti già gestiti in `.local/github-issues-state.json` (gitignored).
+
 ---
 
 ## Registro degli argomenti studiati
@@ -167,4 +175,5 @@ Anche se esiste un **Hook** deterministico (come `fvm-enforce` in `.agents/hooks
 - **2026-12-06** (`3a80361`, `963b6e0`): **MCP Server & Plugin (`.agents/plugins/sqlite-db/`)** — creazione del plugin portabile `sqlite-db` (Node.js zero dipendenze) e integrazione nei test E2E Cypress per verificare la persistenza su SQLite.
 - **2026-12-07** (`1fd9128`, `a16a6db`): **Hooks del ciclo di vita (`.agents/hooks.json`)** — introduzione di `PreToolUse` (`fvm-enforce`), `PostToolUse` (`style-format-on-edit`) e `Stop` (`style-check-on-stop`), con `.editorconfig`, Prettier e test automatici.
 - **2026-12-07** (`eda839b`): **Gate di Code Review (`reviewer`)** — aggiunta del subagente `reviewer` in sola lettura (`.agents/agents/reviewer/agent.md`), regola di review obbligatoria in `AGENTS.md` e hardening degli hook.
-- **2026-12-28:** **Skills di progetto, Diario di Studio & Portabilità Team-Safe** — creazione di `readme_studio.md` (con aggiornamento automatico via `AGENTS.md`), creazione delle prime due skill in `.agents/skills/` (`run-e2e-suite` con `scripts/wait-for-backend.mjs` e `add-full-stack-feature` con `references/handoff-checklist.md`), pattern *Defense in Depth* e fallback portabile `fvm` / `flutter`.
+- **2026-12-28** (`e584ec6`): **Skills di progetto, Diario di Studio & Portabilità Team-Safe** — creazione di `readme_studio.md` (con aggiornamento automatico via `AGENTS.md`), creazione delle prime due skill in `.agents/skills/` (`run-e2e-suite` con `scripts/wait-for-backend.mjs` e `add-full-stack-feature` con `references/handoff-checklist.md`), pattern *Defense in Depth* e fallback portabile `fvm` / `flutter`.
+- **2026-12-28:** **Polling GitHub Issues (`/schedule`), Plugin MCP `github-issues` (zero token), Branch/PR Isolation & Difesa da Indirect Prompt Injection** — trigger sicuro tramite commento dell'owner (`alex-damico` + `ai-task`), caching ETag `304`, conferma *Human-in-the-Loop*, sviluppo su branch dedicato `feat/issue-<n>-<slug>` con `add-full-stack-feature` e apertura PR verso `main` tramite `create_pull_request` (link precompilato 1-click senza `GITHUB_TOKEN`).

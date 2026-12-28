@@ -13,7 +13,7 @@ A full-stack password and Italian passphrase generator with local SQLite credent
 - **Light & Dark Theme:** Built-in Material 3 light/dark mode toggle (`"Passa alla modalità scura"` / `"Passa alla modalità chiara"`) with preference persisted in browser `localStorage`.
 - **Interactive API Documentation:** Built-in OpenAPI specification with Scalar UI.
 - **Automated E2E & Widget Testing:** Cypress browser E2E suites covering password mode, passphrase mode, and saved passwords (with direct SQLite persistence verification via the `sqlite-db` MCP server), plus Flutter unit and widget tests.
-- **AI Agent, Skills, Hooks & MCP Ready:** Includes project rules (`AGENTS.md`), specialized agent definitions (`backend`, `frontend`, `test`, plus read-only `reviewer` gate), reusable project skills (`.agents/skills/` for `run-e2e-suite` and `add-full-stack-feature`), lifecycle hooks (`.agents/hooks.json` for `fvm` enforcement, auto-formatting on edit, and `Stop` style verification), unified `.editorconfig` + Prettier rules, and a portable Node.js SQLite MCP plugin (`.agents/plugins/sqlite-db/`).
+- **AI Agent, Skills, Hooks & MCP Ready:** Includes project rules (`AGENTS.md`), specialized agent definitions (`backend`, `frontend`, `test`, plus read-only `reviewer` gate), reusable project skills (`.agents/skills/` for `run-e2e-suite`, `add-full-stack-feature`, and `watch-github-issues`), lifecycle hooks (`.agents/hooks.json` for `fvm` enforcement, auto-formatting on edit, and `Stop` style verification), unified `.editorconfig` + Prettier rules, and portable Node.js MCP plugins (`.agents/plugins/sqlite-db/` and `.agents/plugins/github-issues/`).
 
 ---
 
@@ -25,10 +25,12 @@ generatore-password_ai/
 ├── .editorconfig                    # Unified coding style rules across backend, frontend, and tests
 ├── .agents/
 │   ├── agents/                      # Specialized agent definitions (backend, frontend, test, reviewer)
-│   ├── skills/                      # On-demand project skills (run-e2e-suite, add-full-stack-feature)
+│   ├── skills/                      # On-demand project skills (run-e2e-suite, add-full-stack-feature, watch-github-issues)
 │   ├── hooks.json                   # Agent lifecycle hooks (PreToolUse, PostToolUse, Stop)
 │   ├── hooks/                       # Hook scripts and automated Node test suites
-│   └── plugins/sqlite-db/           # Portable local SQLite MCP server plugin (Node.js)
+│   └── plugins/
+│       ├── sqlite-db/               # Portable local SQLite MCP server plugin (Node.js)
+│       └── github-issues/           # Portable GitHub Issues MCP server plugin (owner-approved ai-task polling)
 ├── backend/                         # REST API built with .NET 11 Minimal API + SQLite
 │   └── data/passwords.db            # Local SQLite database (auto-created, gitignored)
 ├── frontend/                        # User interface built with Flutter Web
@@ -163,6 +165,19 @@ Available MCP tools:
 - `write_query`: run write SQL statements (`INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`)
 
 The Cypress E2E test suite (`tests/cypress/e2e/saved-passwords.cy.js`) also uses this MCP server via Cypress Node tasks (`tests/cypress/support/sqliteMcpClient.js`) to assert real SQLite persistence while snapshotting and restoring any pre-existing local records.
+
+## GitHub Issues MCP Plugin (`github-issues`)
+
+The repository also includes a zero-dependency, tokenless Node.js MCP plugin in `.agents/plugins/github-issues/` (`plugin.json`, `mcp_config.json`, `server.mjs`, `github-issues-client.mjs`) paired with the `watch-github-issues` skill for safe *Human-in-the-Loop* issue polling and branch/PR workflows on the public repository `alex-damico/generatore-password_ai`:
+- `poll_ai_tasks`: checks open issues (excluding PRs) for unhandled comments containing `ai-task` authored strictly by `alex-damico`, using HTTP `ETag` (`304 Not Modified`) on both comments and individual issues without requiring any `GITHUB_TOKEN`.
+- `get_issue_details`: fetches full issue details and comments by issue number.
+- `mark_ai_task_handled`: persists handled trigger comment IDs (`accepted`, `declined`, `completed`) in `.local/github-issues-state.json` (gitignored).
+- `create_pull_request`: validates the pushed feature branch (`feat/issue-<n>-<slug>`) and builds a pre-filled 1-click GitHub Pull Request URL targeting `main` (automatically appending `Closes #<n>`), keeping `main` protected and avoiding any write-scoped `GITHUB_TOKEN`.
+
+Run the plugin's unit test suite with:
+```bash
+node --test .agents/plugins/github-issues/github-issues-client.test.mjs
+```
 
 ---
 
