@@ -8,7 +8,7 @@ Includi sempre nel prompt:
 - Riepilogo del requisito e riferimento esatto alle sezioni aggiornate di `AGENTS.md`.
 - Vincolo di perimetro: modificare solo `/backend`.
 - Richiesta esplicita di:
-  - query SQL parametrizzate (se si usa `Microsoft.Data.Sqlite`);
+  - persistenza tramite Entity Framework Core (`PasswordsDbContext` / LINQ parametrizzato o `EF.Functions.Like` con escaping wildcard, evitando SQL raw non parametrizzato);
   - validazione input (`400 Bad Request` -> `{"error": "..."}`) e gestione `404 Not Found`;
   - codice, simboli e commenti rigorosamente in inglese;
   - verifica con `dotnet build backend` (e test backend se presenti).

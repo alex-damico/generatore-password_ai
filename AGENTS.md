@@ -79,7 +79,7 @@
 
 ## Ambiente e Strumenti
 - **Flutter:** Usa il prefisso `fvm` per i comandi Flutter/Dart (es. `fvm flutter`, `fvm dart`) **se `fvm` è installato nel `PATH`**; altrimenti esegui direttamente `flutter` / `dart` (anche l'hook `.agents/hooks/enforce-fvm.mjs` applica automaticamente questo fallback).
-- **Database SQLite & MCP:** Il backend utilizza `Microsoft.Data.Sqlite` sul file locale `backend/data/passwords.db`. Il plugin MCP `.agents/plugins/sqlite-db/` espone il server MCP `sqlite-db` per ispezionare e interrogare lo stesso database direttamente dall'agente.
+- **Database SQLite & MCP:** Il backend utilizza Entity Framework Core (`Microsoft.EntityFrameworkCore.Sqlite`) sul file locale `backend/data/passwords.db`. Il plugin MCP `.agents/plugins/sqlite-db/` espone il server MCP `sqlite-db` per ispezionare e interrogare lo stesso database direttamente dall'agente.
 
 ## Workflow Multi-Agente e Code Review Obbligatoria
 - **Ruoli costruttori:** delega le modifiche applicative agli agenti di dominio (`backend` in `/backend`, `frontend` in `/frontend`, `test` in `/tests`).

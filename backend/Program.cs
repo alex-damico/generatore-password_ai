@@ -1,5 +1,8 @@
 using Backend.Models;
+using Backend.Persistence;
 using Backend.Services;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,11 +14,23 @@ builder.WebHost.UseUrls(urls);
 // Add OpenAPI services
 builder.Services.AddOpenApi();
 
-// Resolve SQLite database path (backend/data/passwords.db) and register repository
+// Resolve SQLite database path (backend/data/passwords.db) and register EF Core DbContext and repository
 string databasePath = ResolveDatabasePath(builder.Configuration, builder.Environment.ContentRootPath);
-var savedPasswordRepository = new SavedPasswordRepository(databasePath);
-savedPasswordRepository.InitializeDatabase();
-builder.Services.AddSingleton(savedPasswordRepository);
+string? databaseDirectory = Path.GetDirectoryName(databasePath);
+if (!string.IsNullOrWhiteSpace(databaseDirectory))
+{
+    Directory.CreateDirectory(databaseDirectory);
+}
+
+string connectionString = new SqliteConnectionStringBuilder
+{
+    DataSource = databasePath,
+    Mode = SqliteOpenMode.ReadWriteCreate
+}.ToString();
+
+builder.Services.AddDbContext<PasswordsDbContext>(options =>
+    options.UseSqlite(connectionString));
+builder.Services.AddScoped<SavedPasswordRepository>();
 
 // Enable CORS to allow requests from the frontend
 builder.Services.AddCors(options =>
@@ -29,6 +44,13 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+// Ensure SQLite database file and saved_passwords table exist on startup
+using (var scope = app.Services.CreateScope())
+{
+    var dbContext = scope.ServiceProvider.GetRequiredService<PasswordsDbContext>();
+    dbContext.Database.EnsureCreated();
+}
 
 app.UseCors();
 
@@ -211,6 +233,11 @@ app.Run();
 static string ResolveDatabasePath(IConfiguration configuration, string contentRootPath)
 {
     string? configuredPath = configuration["Database:Path"];
+    if (string.IsNullOrWhiteSpace(configuredPath))
+    {
+        configuredPath = configuration["DATABASE_PATH"];
+    }
+
     if (!string.IsNullOrWhiteSpace(configuredPath))
     {
         return Path.GetFullPath(configuredPath);

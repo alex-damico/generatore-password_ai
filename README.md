@@ -35,7 +35,7 @@ generatore-password_ai/
 └── tests/                           # End-to-end test suite using Cypress + Prettier
 ```
 
-- **Backend:** .NET 11, ASP.NET Core Minimal API, `Microsoft.Data.Sqlite`, Scalar OpenAPI Reference
+- **Backend:** .NET 11, ASP.NET Core Minimal API, Entity Framework Core (`Microsoft.EntityFrameworkCore.Sqlite`), Scalar OpenAPI Reference
 - **Frontend:** Flutter Web (Dart), Material 3, FVM (Flutter Version Management)
 - **E2E Testing:** Cypress 16+, Prettier, Node.js
 - **Agent Hooks & MCP Plugin:** Node.js 22+ built-in `node:sqlite` and `node:test` (zero external dependencies)
