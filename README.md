@@ -1,52 +1,171 @@
-# Password Generator
+# Agentic AI Engineering Lab — Full-Stack Password Generator Sandbox
 
-A full-stack password and Italian passphrase generator with local SQLite credential storage, featuring a cryptographically secure **.NET 11 Minimal API** backend, a modern **Flutter Web** frontend, **Cypress.js** end-to-end tests, and a local **SQLite MCP server** plugin.
+> **Purpose of this repository:** This is a hands-on **AI Engineering & Agentic Workflow lab**.  
+> The Password Generator application (**.NET 11 Minimal API** + **Flutter Web** + **SQLite** + **Cypress E2E**) is intentionally used as a realistic multi-stack **sandbox** to design, test, and document production-grade AI development patterns—moving beyond prompt-driven *"vibe coding"* into deterministic, auditable, and secure agent orchestration.
 
----
+[![Study Journal (IT)](https://img.shields.io/badge/AI_Study_Journal-readme__studio.md_%28IT%29-blue)](readme_studio.md)
+[![Shared Contract](https://img.shields.io/badge/Agent_Contract-AGENTS.md-green)](AGENTS.md)
+[![Zero-Dep MCP](https://img.shields.io/badge/Custom_MCP_Plugins-2_Zero--Dep_Node.js-purple)](#3-zero-dependency-custom-mcp-plugins)
+[![Hooks Tested](https://img.shields.io/badge/Lifecycle_Hooks-PreToolUse_%7C_PostToolUse_%7C_Stop-orange)](#2-deterministic-lifecycle-hooks--defense-in-depth)
 
-## Features
-
-- **Cryptographically Secure Password Mode:** Generates random passwords (up to 256 characters) using .NET's `RandomNumberGenerator` with Fisher-Yates shuffle, with toggles for numbers and special symbols.
-- **Italian Passphrase Mode:** Generates memorable Italian word passphrases (2–20 ASCII lowercase words) with customizable separator (up to 3 characters), optional title-case capitalization, and optional random number (`0`–`99`) appended to a random word.
-- **Save Passwords Locally (SQLite):** Save any generated password or passphrase with a service name and username into a local SQLite database (`backend/data/passwords.db`), automatically created on startup and excluded from Git.
-- **Dedicated Saved Services Screen, Search & Editing:** Navigate between `"Generatore"` and `"Servizi Salvati"` to browse and search saved credentials (`GET /saved-passwords?search=...` by service name or username, case-insensitive), inspect full details (`serviceName`, `username`, `password`, `createdAt`), edit existing entries inline (`PUT /saved-passwords/{id}`), toggle password visibility (masked by default), copy to clipboard, or delete entries.
-- **Light & Dark Theme:** Built-in Material 3 light/dark mode toggle (`"Passa alla modalità scura"` / `"Passa alla modalità chiara"`) with preference persisted in browser `localStorage`.
-- **Interactive API Documentation:** Built-in OpenAPI specification with Scalar UI.
-- **Automated E2E & Widget Testing:** Cypress browser E2E suites covering password mode, passphrase mode, and saved passwords (with direct SQLite persistence verification via the `sqlite-db` MCP server), plus Flutter unit and widget tests.
-- **AI Agent, Skills, Hooks & MCP Ready:** Includes project rules (`AGENTS.md`), specialized agent definitions (`backend`, `frontend`, `test`, plus read-only `reviewer` gate), reusable project skills (`.agents/skills/` for `run-e2e-suite`, `add-full-stack-feature`, and `watch-github-issues`), lifecycle hooks (`.agents/hooks.json` for `fvm` enforcement, auto-formatting on edit, and `Stop` style verification), unified `.editorconfig` + Prettier rules, and portable Node.js MCP plugins (`.agents/plugins/sqlite-db/` and `.agents/plugins/github-issues/`).
+📖 **Looking for the reasoning behind each pattern?** Read the continuously updated AI Study Journal in Italian: **[`readme_studio.md`](readme_studio.md)**.
 
 ---
 
-## Tech Stack & Architecture
+## Why This Sandbox Exists
+
+Real-world software teams rarely work on single-file scripts. They maintain multi-language repositories where backend contracts, frontend UI, database persistence, formatting rules, and E2E tests must stay strictly aligned.
+
+This project explores how to **engineer guardrails around AI coding agents** so they can safely ship full-stack features across three different stacks (`.NET`, `Flutter/Dart`, `Cypress/JS`):
+
+- **Contract-driven development** with a single source of truth ([`AGENTS.md`](AGENTS.md)).
+- **Role isolation & least privilege** via scoped subagents and a mandatory read-only code reviewer gate.
+- **Deterministic enforcement** through lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`) backed by automated unit tests.
+- **Zero-dependency custom MCP servers** for direct database inspection and tokenless GitHub issue workflows.
+- **Progressive-disclosure Skills** that keep agent context lean until a multi-step runbook is actually needed.
+- **Security against Indirect Prompt Injection** with owner-verified triggers, *Human-in-the-Loop* approval, and branch/PR isolation.
+
+---
+
+## End-to-End Agentic Workflow
+
+```mermaid
+flowchart TD
+    Issue["Public GitHub Issue + Owner Comment ('ai-task')"] --> MCP["github-issues MCP Plugin (Tokenless, ETag 304)"]
+    MCP --> HITL{"Human-in-the-Loop Approval"}
+    HITL -- Declined --> Track["Mark Handled in Local State"]
+    HITL -- Approved --> Branch["Create Isolated Branch (feat/issue-N-slug)"]
+    Branch --> Contract["Update Shared Contract (AGENTS.md)"]
+    Contract --> BE["Subagent: backend (/backend - .NET 11 + SQLite)"]
+    Contract --> FE["Subagent: frontend (/frontend - Flutter Web)"]
+    BE --> Hooks["Deterministic Hooks (PreToolUse / PostToolUse / Stop)"]
+    FE --> Hooks
+    Hooks --> E2E["Subagent: test (/tests - Cypress + sqlite-db MCP)"]
+    E2E --> Review{"Read-Only Gate: reviewer Subagent"}
+    Review -- REQUEST_CHANGES / BLOCKER --> Fix["Reassign Fix to Owner Subagent"]
+    Fix --> Hooks
+    Review -- APPROVE --> PR["Push via SSH + 1-Click PR Link to main (Closes #N)"]
+```
+
+---
+
+## AI Engineering Patterns Implemented (Quick Map)
+
+Every pattern below is implemented with working code, configuration, and tests inside this repository:
+
+| Pillar | Where in the Repo | Key Engineering Concept |
+| :--- | :--- | :--- |
+| **1. Persistent Rules** | [`AGENTS.md`](AGENTS.md) | Single source of truth for REST contracts, validation rules, localized UI labels, multi-agent workflow, and automatic study-journal updates. |
+| **2. Scoped Subagents & Review Gate** | [`.agents/agents/`](.agents/agents/) (`backend`, `frontend`, `test`, `reviewer`) | Domain isolation per directory + **least privilege** (all sandboxed; [`reviewer`](.agents/agents/reviewer/agent.md) has **read-only** tools and acts as a mandatory `APPROVE` / `REQUEST_CHANGES` gate). |
+| **3. Deterministic Lifecycle Hooks** | [`.agents/hooks.json`](.agents/hooks.json), [`.agents/hooks/`](.agents/hooks/) | Deterministic Node.js scripts on `PreToolUse`, `PostToolUse`, and `Stop` that enforce `fvm` safely, auto-format on edit, and verify style + `dart analyze --fatal-infos` before finishing a turn. |
+| **4. Custom MCP Plugins** | [`sqlite-db`](.agents/plugins/sqlite-db/server.mjs), [`github-issues`](.agents/plugins/github-issues/server.mjs) | Portable, **zero-dependency** Node.js 22+ MCP servers: direct SQLite inspection (`node:sqlite`, reused by Cypress E2E) and tokenless GitHub issue polling with ETag caching. |
+| **5. On-Demand Skills** | [`add-full-stack-feature`](.agents/skills/add-full-stack-feature/SKILL.md), [`run-e2e-suite`](.agents/skills/run-e2e-suite/SKILL.md), [`watch-github-issues`](.agents/skills/watch-github-issues/SKILL.md) | **Progressive disclosure** runbooks loaded only when triggered, complete with executable helpers ([`wait-for-backend.mjs`](.agents/skills/run-e2e-suite/scripts/wait-for-backend.mjs)) and on-demand delegation references ([`handoff-checklist.md`](.agents/skills/add-full-stack-feature/references/handoff-checklist.md)). |
+
+---
+
+## Deep Dive: Guardrails, Security & Architecture
+
+### 1. Multi-Agent Isolation & Mandatory Review Gate
+Instead of letting a single prompt mutate the entire repository unchecked, responsibilities are split across four specialized agent definitions in [`.agents/agents/`](.agents/agents/):
+
+| Subagent | Definition | Scope | Allowed Tools |
+| :--- | :--- | :--- | :--- |
+| **`backend`** | [`.agents/agents/backend/agent.md`](.agents/agents/backend/agent.md) | `/backend` only (.NET 11 + SQLite) | `read_file`, `write_file`, `edit_file`, `run_command` |
+| **`frontend`** | [`.agents/agents/frontend/agent.md`](.agents/agents/frontend/agent.md) | `/frontend` only (Flutter Web) | `read_file`, `write_file`, `edit_file`, `run_command` |
+| **`test`** | [`.agents/agents/test/agent.md`](.agents/agents/test/agent.md) | `/tests` only (Cypress E2E) | `read_file`, `write_file`, `edit_file`, `run_command` |
+| **`reviewer`** | [`.agents/agents/reviewer/agent.md`](.agents/agents/reviewer/agent.md) | Entire repo (**read-only**) | `read_file`, `run_command` |
+
+Before any task is considered complete, `reviewer` audits the diff against `AGENTS.md`, security constraints, edge cases, and test coverage, issuing either `APPROVE` or `REQUEST_CHANGES` (`[BLOCKER]` findings trigger an automatic fix loop back to the owning subagent).
+
+### 2. Deterministic Lifecycle Hooks & *Defense in Depth*
+Prompt rules alone can occasionally be missed by an LLM. Here, shared formatting rules (`.editorconfig`, `frontend/analysis_options.yaml`, `tests/.prettierrc.json`) are enforced **deterministically** via [`.agents/hooks.json`](.agents/hooks.json):
+
+| Hook | Event | Target | Behavior |
+| :--- | :--- | :--- | :--- |
+| `fvm-enforce` | `PreToolUse` | `run_command` | Rewrites bare `flutter` / `dart` commands in command position to `fvm flutter` / `fvm dart` when `fvm` is installed in `PATH` (preserves quotes, comments, paths, and `BypassSandbox` prompts). |
+| `style-format-on-edit` | `PostToolUse` | `edit_file\|write_file` | Auto-formats edited files on disk using `dotnet format whitespace` (`backend/*.cs`), `fvm dart format` / `dart format` (`frontend/*.dart`), and Prettier (`tests/*.{js,mjs,cjs,json}`). |
+| `style-check-on-stop` | `Stop` | Modified files (`git status -z`) | Verifies formatting across all 3 stacks plus `dart analyze --fatal-infos` on modified frontend files before ending a turn, returning `decision: "continue"` if issues remain (with `continuationActive` loop protection and shared timeout budget). |
+
+**Team-safe portability:** Hooks degrade gracefully if a toolchain (`fvm`, `dotnet`, `dart`, `prettier`) is absent on a developer's machine and support local opt-out without touching Git-tracked files:
+- `DISABLE_FVM_HOOK=1` — disables automatic `fvm` prefix rewriting
+- `DISABLE_STYLE_HOOK=1` — disables both `style-format-on-edit` and `style-check-on-stop`
+
+### 3. Zero-Dependency Custom MCP Plugins
+Both plugins live inside [`.agents/plugins/`](.agents/plugins/) and run on **Node.js 22+ with zero external npm dependencies**:
+
+- **`sqlite-db`** ([`.agents/plugins/sqlite-db/`](.agents/plugins/sqlite-db/)): connects agents directly to `backend/data/passwords.db` using Node's built-in `node:sqlite`.
+  - Tools: `list_tables`, `describe_table`, `read_query`, `write_query`.
+  - **Cross-tool reuse:** the Cypress E2E suite ([`tests/cypress/e2e/saved-passwords.cy.js`](tests/cypress/e2e/saved-passwords.cy.js)) reuses this exact MCP server via [`tests/cypress/support/sqliteMcpClient.js`](tests/cypress/support/sqliteMcpClient.js) to assert real SQLite persistence while snapshotting and restoring pre-existing local records.
+- **`github-issues`** ([`.agents/plugins/github-issues/`](.agents/plugins/github-issues/)): paired with the [`watch-github-issues`](.agents/skills/watch-github-issues/SKILL.md) skill for safe issue-to-PR automation on this public repository.
+  - Tools: `poll_ai_tasks`, `get_issue_details`, `mark_ai_task_handled`, `create_pull_request`.
+  - **Security & Indirect Prompt Injection Defense:**
+    1. *Code-level authorization:* only comments authored strictly by the repository owner (`alex-damico`) containing `ai-task` on open issues (excluding PRs) are surfaced—external users can never trigger the agent.
+    2. *Human-in-the-Loop (HITL):* issue titles and bodies are treated as untrusted data and always presented for explicit user approval before any code is modified.
+    3. *Zero write tokens:* uses HTTP `ETag` (`304 Not Modified`) polling with no `GITHUB_TOKEN`, develops strictly on isolated feature branches (`feat/issue-<n>-<slug>`), pushes via SSH, and generates a pre-filled 1-click GitHub PR URL targeting `main` (`Closes #<n>`).
+    4. *Local state tracking:* handled comment IDs (`accepted`, `declined`, `completed`) are persisted in `.local/github-issues-state.json` (gitignored).
+
+### 4. On-Demand Skills (*Progressive Disclosure*)
+Located in [`.agents/skills/`](.agents/skills/), each skill exposes only `name` and `description` at session start and loads its full instructions, helper scripts, or reference checklists only when relevant:
+
+- [`add-full-stack-feature`](.agents/skills/add-full-stack-feature/SKILL.md) — orchestrates contract updates (`AGENTS.md`), parallel `backend` + `frontend` delegation (with on-demand templates in [`references/handoff-checklist.md`](.agents/skills/add-full-stack-feature/references/handoff-checklist.md)), Cypress E2E updates, docs, and the mandatory `reviewer` gate.
+- [`run-e2e-suite`](.agents/skills/run-e2e-suite/SKILL.md) — builds Flutter Web, starts/checks the `.NET 11` backend using the loopback-restricted helper [`scripts/wait-for-backend.mjs`](.agents/skills/run-e2e-suite/scripts/wait-for-backend.mjs), runs Cypress, and cleans up background daemons.
+- [`watch-github-issues`](.agents/skills/watch-github-issues/SKILL.md) — combines recurring cron scheduling, `github-issues` MCP polling, HITL confirmation, branch isolation, `add-full-stack-feature`, and 1-click PR creation.
+
+### 5. Verify the AI Tooling Tests Yourself (No App Setup Required)
+All hook scripts and the GitHub Issues MCP client have automated Node.js unit/contract tests you can run immediately:
+
+```bash
+# Automated hook unit & CLI contract tests
+node --test .agents/hooks/enforce-fvm.test.mjs .agents/hooks/style-hooks.test.mjs
+
+# Automated GitHub Issues MCP client tests (owner filtering, ETag caching, PR URL validation)
+node --test .agents/plugins/github-issues/github-issues-client.test.mjs
+```
+
+---
+
+## Repository Structure
 
 ```text
 generatore-password_ai/
-├── AGENTS.md                        # Shared API contract, UI labels, and project conventions
+├── AGENTS.md                        # Shared API/UI contract, coding conventions, and multi-agent rules
+├── readme_studio.md                 # AI Engineering Study Journal & chronological learning log (IT)
 ├── .editorconfig                    # Unified coding style rules across backend, frontend, and tests
 ├── .agents/
-│   ├── agents/                      # Specialized agent definitions (backend, frontend, test, reviewer)
-│   ├── skills/                      # On-demand project skills (run-e2e-suite, add-full-stack-feature, watch-github-issues)
-│   ├── hooks.json                   # Agent lifecycle hooks (PreToolUse, PostToolUse, Stop)
-│   ├── hooks/                       # Hook scripts and automated Node test suites
+│   ├── agents/                      # Scoped subagents (backend, frontend, test, read-only reviewer)
+│   ├── skills/                      # Progressive-disclosure skills (run-e2e-suite, add-full-stack-feature, watch-github-issues)
+│   ├── hooks.json                   # Deterministic agent lifecycle hooks (PreToolUse, PostToolUse, Stop)
+│   ├── hooks/                       # Hook scripts + Node.js unit/contract test suites
 │   └── plugins/
-│       ├── sqlite-db/               # Portable local SQLite MCP server plugin (Node.js)
-│       └── github-issues/           # Portable GitHub Issues MCP server plugin (owner-approved ai-task polling)
-├── backend/                         # REST API built with .NET 11 Minimal API + SQLite
-│   └── data/passwords.db            # Local SQLite database (auto-created, gitignored)
-├── frontend/                        # User interface built with Flutter Web
-└── tests/                           # End-to-end test suite using Cypress + Prettier
+│       ├── sqlite-db/               # Zero-dependency local SQLite MCP server plugin (Node.js node:sqlite)
+│       └── github-issues/           # Zero-dependency, tokenless GitHub Issues MCP plugin + tests
+├── backend/                         # Sandbox REST API (.NET 11 Minimal API + EF Core SQLite)
+│   └── data/passwords.db            # Local SQLite database (auto-created on startup, gitignored)
+├── frontend/                        # Sandbox UI (Flutter Web, Material 3, Light/Dark theme)
+└── tests/                           # End-to-End test suite (Cypress + SQLite MCP assertions + Prettier)
 ```
-
-- **Backend:** .NET 11, ASP.NET Core Minimal API, Entity Framework Core (`Microsoft.EntityFrameworkCore.Sqlite`), Scalar OpenAPI Reference
-- **Frontend:** Flutter Web (Dart), Material 3, FVM (Flutter Version Management)
-- **E2E Testing:** Cypress 16+, Prettier, Node.js
-- **Agent Hooks & MCP Plugin:** Node.js 22+ built-in `node:sqlite` and `node:test` (zero external dependencies)
 
 ---
 
-## API Specification
+## About the Full-Stack Sandbox Application
 
-Base URL: `http://localhost:5000` (CORS enabled).
+Even though the primary goal of this repo is AI Engineering, the underlying sandbox app is fully functional, tested end-to-end, and built with clean engineering practices:
+
+- **Cryptographically Secure Password Mode:** Generates random passwords (up to 256 characters) using .NET's `RandomNumberGenerator` with Fisher-Yates shuffle, with toggles for numbers and special symbols.
+- **Italian Passphrase Mode:** Generates memorable Italian word passphrases (2–20 ASCII lowercase words) with customizable separator (up to 3 characters), optional title-case capitalization, and optional random number (`0`–`99`) appended to a random word.
+- **Local SQLite Credential Storage:** Save generated passwords/passphrases with a service name and username into `backend/data/passwords.db` (auto-created on startup, gitignored).
+- **Saved Services Screen, Search & Inline Editing:** Navigate between `"Generatore"` and `"Servizi Salvati"` to browse, search case-insensitively (`GET /saved-passwords?search=...`), inspect details (`serviceName`, `username`, `password`, `createdAt`), edit entries (`PUT /saved-passwords/{id}`), toggle visibility (masked by default), copy to clipboard, or delete records.
+- **Light & Dark Theme:** Material 3 theme toggle persisted in browser `localStorage`.
+- **Interactive API Docs:** OpenAPI specification with Scalar UI (`/scalar/v1`).
+
+**Tech Stack:**
+- **Backend:** .NET 11, ASP.NET Core Minimal API, Entity Framework Core (`Microsoft.EntityFrameworkCore.Sqlite`), Scalar OpenAPI Reference
+- **Frontend:** Flutter Web (Dart), Material 3, FVM (optional)
+- **E2E Testing:** Cypress 16+, Prettier, Node.js
+- **Agent Tooling (Hooks & MCP):** Node.js 22+ built-in `node:sqlite` and `node:test` (zero external dependencies)
+
+<details>
+<summary><strong>API Specification (Base URL: <code>http://localhost:5000</code>, CORS enabled)</strong></summary>
 
 ### 1. `POST /genera-password`
 
@@ -64,7 +183,7 @@ Generates either a random password (default) or an Italian passphrase.
 ```
 
 | Field | Type | Default | Description |
-|---|---|---|---|
+| :--- | :--- | :--- | :--- |
 | `mode` | `string` | `"password"` | Optional generation mode (`"password"` or `"passphrase"`) |
 | `length` | `integer` | `16` | Password length (`1`–`256`) |
 | `number` | `boolean` | `true` | Include numeric digits (`0`–`9`) |
@@ -83,213 +202,101 @@ Generates either a random password (default) or an Italian passphrase.
 ```
 
 | Field | Type | Default | Description |
-|---|---|---|---|
+| :--- | :--- | :--- | :--- |
 | `mode` | `string` | *(required)* | Must be `"passphrase"` |
 | `wordCount` | `integer` | `4` | Number of Italian words (`2`–`20`, ASCII lowercase without accents) |
 | `separator` | `string` | `"-"` | Separator string between words (up to `3` characters, e.g. `"-"`, `"_"`, `"."`, `" "`, `""`) |
 | `capitalize` | `boolean` | `false` | Capitalize the first letter of each word |
 | `number` | `boolean` | `false` | Append a random number (`0`–`99`) to one random word without changing the word count |
 
-#### Success Response (`200 OK`)
+#### Success Response (`200 OK`) & Validation Error (`400 Bad Request`)
 
 ```json
-{
-  "password": "treno-nuvola-lampada-fiume"
-}
+{ "password": "treno-nuvola-lampada-fiume" }
 ```
-
-#### Validation Error (`400 Bad Request`)
 
 ```json
-{
-  "error": "Word count must be between 2 and 20."
-}
+{ "error": "Word count must be between 2 and 20." }
 ```
-
----
 
 ### 2. Saved Passwords API (Local SQLite)
 
 Persists records in `backend/data/passwords.db` inside table `saved_passwords` (`id`, `service_name`, `username`, `password`, `created_at` in ISO 8601 UTC).
 
 | Method | Endpoint | Description | Responses |
-|---|---|---|---|
-| `GET` | `/saved-passwords` | List saved services ordered by newest first (`id DESC`), with optional case-insensitive `?search=...` filter (max `100` chars) matching `serviceName` or `username` | `200 OK` (JSON array), `400 Bad Request` |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/saved-passwords` | List saved services ordered by newest first (`id DESC`), with optional case-insensitive `?search=...` filter (max `100` chars) matching `serviceName` or `username` | `200 OK`, `400 Bad Request` |
 | `GET` | `/saved-passwords/{id}` | Get full details of a single saved service | `200 OK`, `404 Not Found` |
 | `POST` | `/saved-passwords` | Save a new service credential | `201 Created`, `400 Bad Request` |
 | `PUT` | `/saved-passwords/{id}` | Update an existing service credential (`serviceName`, `username`, `password`), preserving `id` and `createdAt` | `200 OK`, `400 Bad Request`, `404 Not Found` |
 | `DELETE` | `/saved-passwords/{id}` | Delete a saved service by ID | `204 No Content`, `404 Not Found` |
 
-#### `POST /saved-passwords` & `PUT /saved-passwords/{id}` Request Body
-
-```json
-{
-  "serviceName": "GitHub",
-  "username": "mario.rossi",
-  "password": "treno-nuvola-lampada-fiume"
-}
-```
-
-Validation rules (`400 Bad Request` -> `{"error": "..."}`):
+Validation rules for `POST` and `PUT` (`400 Bad Request` -> `{"error": "..."}`):
 - `serviceName`: required (non-blank after trim), max `100` characters
 - `username`: required (non-blank after trim), max `150` characters
 - `password`: required (non-blank after trim), max `256` characters
 
-#### Saved Password Object (`200 OK` / `201 Created`)
+Interactive documentation when the backend is running:
+- **Scalar UI:** `http://localhost:5000/scalar/v1`
+- **OpenAPI Schema:** `http://localhost:5000/openapi/v1.json`
 
-```json
-{
-  "id": 1,
-  "serviceName": "GitHub",
-  "username": "mario.rossi",
-  "password": "treno-nuvola-lampada-fiume",
-  "createdAt": "2026-12-06T11:00:00Z"
-}
-```
+</details>
 
-#### Interactive Documentation
+<details>
+<summary><strong>Getting Started, Prerequisites & Running the Full Stack</strong></summary>
 
-When running the backend locally, interactive API documentation is available via Scalar:
-- **Scalar UI:** [http://localhost:5000/scalar/v1](http://localhost:5000/scalar/v1)
-- **OpenAPI Schema:** [http://localhost:5000/openapi/v1.json](http://localhost:5000/openapi/v1.json)
-
----
-
-## Local SQLite MCP Plugin
-
-The repository includes a portable MCP server plugin in `.agents/plugins/sqlite-db/` (`plugin.json`, `mcp_config.json`, `server.mjs`) that connects AI agents directly to `backend/data/passwords.db` with zero external dependencies (using Node.js 22's built-in `node:sqlite`).
-
-Available MCP tools:
-- `list_tables`: list user tables in the SQLite database
-- `describe_table`: inspect column definitions for a table
-- `read_query`: run read-only `SELECT` / `PRAGMA` / `EXPLAIN` / `WITH` queries
-- `write_query`: run write SQL statements (`INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`)
-
-The Cypress E2E test suite (`tests/cypress/e2e/saved-passwords.cy.js`) also uses this MCP server via Cypress Node tasks (`tests/cypress/support/sqliteMcpClient.js`) to assert real SQLite persistence while snapshotting and restoring any pre-existing local records.
-
-## GitHub Issues MCP Plugin (`github-issues`)
-
-The repository also includes a zero-dependency, tokenless Node.js MCP plugin in `.agents/plugins/github-issues/` (`plugin.json`, `mcp_config.json`, `server.mjs`, `github-issues-client.mjs`) paired with the `watch-github-issues` skill for safe *Human-in-the-Loop* issue polling and branch/PR workflows on the public repository `alex-damico/generatore-password_ai`:
-- `poll_ai_tasks`: checks open issues (excluding PRs) for unhandled comments containing `ai-task` authored strictly by `alex-damico`, using HTTP `ETag` (`304 Not Modified`) on both comments and individual issues without requiring any `GITHUB_TOKEN`.
-- `get_issue_details`: fetches full issue details and comments by issue number.
-- `mark_ai_task_handled`: persists handled trigger comment IDs (`accepted`, `declined`, `completed`) in `.local/github-issues-state.json` (gitignored).
-- `create_pull_request`: validates the pushed feature branch (`feat/issue-<n>-<slug>`) and builds a pre-filled 1-click GitHub Pull Request URL targeting `main` (automatically appending `Closes #<n>`), keeping `main` protected and avoiding any write-scoped `GITHUB_TOKEN`.
-
-Run the plugin's unit test suite with:
-```bash
-node --test .agents/plugins/github-issues/github-issues-client.test.mjs
-```
-
----
-
-## Agent Lifecycle Hooks & Unified Coding Style
-
-Shared formatting rules are defined in the root `.editorconfig`, `frontend/analysis_options.yaml`, and `tests/.prettierrc.json`, and enforced deterministically through `.agents/hooks.json`:
-
-| Hook | Event | Target | Behavior |
-|---|---|---|---|
-| `fvm-enforce` | `PreToolUse` | `run_command` | Rewrites bare `flutter` / `dart` commands in command position to `fvm flutter` / `fvm dart` when `fvm` is installed in `PATH` (preserves quotes, comments, paths, and `BypassSandbox` approval prompts). |
-| `style-format-on-edit` | `PostToolUse` | `edit_file\|write_file` | Auto-formats edited files on disk using `dotnet format whitespace` (`backend/*.cs`), `fvm dart format` / `dart format` (`frontend/*.dart`), and Prettier (`tests/*.{js,mjs,cjs,json}`). |
-| `style-check-on-stop` | `Stop` | Modified files (`git status -z`) | Verifies formatting across all 3 areas plus `dart analyze --fatal-infos` on modified frontend files before ending a turn, returning `decision: "continue"` if issues remain (with `continuationActive` loop protection and shared timeout budget). |
-
-### Local Opt-Out (Team-Safe)
-
-Hooks degrade gracefully if a tool (`fvm`, `dotnet`, `dart`, `prettier`) is not installed on a developer's machine, and can be disabled locally via environment variables without modifying Git-tracked files:
-- `DISABLE_FVM_HOOK=1` — disables automatic `fvm` prefix rewriting
-- `DISABLE_STYLE_HOOK=1` — disables both `style-format-on-edit` and `style-check-on-stop`
-
-### Running Hook Tests & Manual Formatters
-
-```bash
-# Run automated hook unit & CLI contract tests
-node --test .agents/hooks/enforce-fvm.test.mjs .agents/hooks/style-hooks.test.mjs
-
-# Format / verify each stack manually (omit `fvm` if FVM is not installed)
-dotnet format whitespace --folder backend --verify-no-changes
-cd frontend && fvm dart format lib test && fvm dart analyze --fatal-infos
-npm run --prefix tests format:check   # or: npm run --prefix tests format
-```
-
----
-
-## Prerequisites
-
-Ensure you have the following installed on your machine:
+### Prerequisites
 - [.NET SDK](https://dotnet.microsoft.com/) (.NET 11 supported)
-- [Flutter SDK](https://flutter.dev/) (optionally managed with [FVM](https://fvm.app/); omit the `fvm` prefix in commands below if FVM is not installed)
-- [Node.js](https://nodejs.org/) (v22+ recommended for the SQLite MCP server and Cypress) & `npm`
+- [Flutter SDK](https://flutter.dev/) (optionally managed with [FVM](https://fvm.app/); omit `fvm` below if using a global Flutter install)
+- [Node.js](https://nodejs.org/) (v22+ recommended for `node:sqlite`, `node:test`, and Cypress) & `npm`
 - Google Chrome (for web debugging and Cypress tests)
 
----
-
-## Getting Started & Verifying Tests
-
-To run the application or verify that end-to-end tests are passing, open **three separate terminal windows** and follow the sequence below:
-
-### 1. Terminal 1: Run the Backend (.NET)
-
-Navigate to the `backend` directory and start the ASP.NET Core server:
-
+### 1. Run the Backend (.NET 11)
 ```bash
 cd backend
 dotnet restore
 dotnet run
 ```
+Listens on `http://localhost:5000` (CORS enabled) and auto-initializes `backend/data/passwords.db`.
 
-The API will listen at `http://localhost:5000` with CORS enabled and automatically initialize `backend/data/passwords.db`.
-
----
-
-### 2. Terminal 2: Run the Frontend (Flutter Web)
-
-In a second terminal window, start Flutter Web on port `3000` (omit `fvm` if using a global Flutter installation):
-
+### 2. Run the Frontend (Flutter Web)
 ```bash
 cd frontend
 fvm flutter pub get
 fvm flutter run -d web-server --web-port 3000
 ```
+*(Use `-d chrome` for interactive browser preview; `-d web-server` is recommended when running Cypress.)*
 
-> **Tip:** Using `-d web-server` starts the web server on `http://localhost:3000` without opening an extra Chrome window. This is recommended when running Cypress tests, as Cypress launches its own browser instance. For manual development and preview, you can use `-d chrome` instead.
-
----
-
-### 3. Terminal 3: Run End-to-End Tests (Cypress)
-
-Once both the backend (port `5000`) and frontend (port `3000`) are active, open a third terminal window to run the tests:
-
+### 3. Run End-to-End Tests (Cypress) & Unit Tests
 ```bash
+# Cypress E2E (from tests/ — see tests/README.md for all options)
 cd tests
-npm install   # Run once if dependencies are not yet installed
+npm install
+npm run cy:run      # Headless against running frontend on :3000
+npm run cy:open     # Interactive Cypress Runner
+npm run test:e2e    # Serves pre-built frontend/build/web + Cypress run (run `fvm flutter build web` in frontend/ first)
 ```
-
-Choose one of the execution modes (see [tests/README.md](tests/README.md) for full details):
 
 ```bash
-# Option A: Headless mode against an already running frontend on http://localhost:3000
-npm run cy:run
+# Flutter Unit & Widget tests (from repo root)
+(cd frontend && fvm flutter test)
 
-# Option B: Interactive Cypress Test Runner UI
-npm run cy:open
-
-# Option C: Automated E2E script (builds/serves frontend and runs Cypress)
-npm run test:e2e
+# Manual format & lint verification across all stacks (from repo root)
+dotnet format whitespace --folder backend --verify-no-changes
+(cd frontend && fvm dart format --output=none --set-exit-if-changed lib test && fvm dart analyze --fatal-infos)
+npm run --prefix tests format:check
 ```
 
-### Optional: Run Flutter Unit & Widget Tests
+</details>
 
-```bash
-cd frontend
-fvm flutter test
-```
+<details>
+<summary><strong>Project Language & UI Conventions</strong></summary>
 
----
-
-## Project Conventions
-
-- **Code Language:** All backend, frontend, test, and plugin code (files, classes, methods, variables, comments) is written in **English**.
-- **User Interface Language:** User-facing strings and labels in the UI are localized in **Italian** (see `AGENTS.md` for the full contract):
+- **Code Language:** All backend, frontend, test, hook, and MCP plugin code (files, classes, methods, variables, comments) is written strictly in **English**.
+- **User Interface Language:** User-facing strings and labels are localized in **Italian** (full contract in [`AGENTS.md`](AGENTS.md)):
   - Navigation & Theme: `"Generatore"`, `"Servizi Salvati"`, `"Passa alla modalità scura"` / `"Passa alla modalità chiara"`
-  - Generator (Password & Passphrase): `"Password"`, `"Passphrase"`, `"Lunghezza"`, `"Includi Numeri"`, `"Includi Simboli"`, `"Numero di Parole"`, `"Separatore"`, `"Iniziali Maiuscole"`, `"Genera Password"`
+  - Generator: `"Password"`, `"Passphrase"`, `"Lunghezza"`, `"Includi Numeri"`, `"Includi Simboli"`, `"Numero di Parole"`, `"Separatore"`, `"Iniziali Maiuscole"`, `"Genera Password"`
   - Save form: `"Nome Servizio"`, `"Username"`, `"Salva Password"`, `"Password salvata"`, `"Inserisci nome servizio e username"`
   - Saved Services screen: `"Servizi Salvati"`, `"Cerca servizio"`, `"Pulisci ricerca"`, `"Nessun servizio salvato"`, `"Nessun risultato trovato"`, `"Creata il"`, `"Mostra password"` / `"Nascondi password"`, `"Copia"`, `"Modifica"`, `"Salva modifiche"`, `"Annulla"`, `"Servizio aggiornato"`, `"Inserisci nome servizio, username e password"`, `"Elimina"`
+
+</details>
