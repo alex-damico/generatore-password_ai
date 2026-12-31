@@ -45,7 +45,7 @@ Procedura *Human-in-the-Loop* per monitorare le issue aperte del repository pubb
        `git fetch origin && git checkout main && git pull --ff-only origin main && git checkout -b feat/issue-<n>-<slug>`
        *(usa uno slug breve, minuscolo, alfanumerico con trattini, es. `feat/issue-5-note-servizi`).*
   3. **Implementa la feature:**
-     - Attiva e segui integralmente la skill [add-full-stack-feature](../add-full-stack-feature/SKILL.md) su questo branch (contratto `AGENTS.md` → `backend` + `frontend` → `test` + `run-e2e-suite` → documentazione → gate obbligatorio `reviewer` fino ad `APPROVE`).
+     - Attiva e segui integralmente la skill [add-full-stack-feature](../add-full-stack-feature/SKILL.md) su questo branch (contratto `docs/contract.md` → `backend` + `frontend` → `test` + `run-e2e-suite` → documentazione → gate obbligatorio `reviewer` fino ad `APPROVE`).
   4. **Commit & Push del solo branch feature (via SSH, mai su `main`):**
      - Crea un commit pulito sul branch `feat/issue-<n>-<slug>` (es. `feat: <titolo> (#<n>)`) e fai `git push -u origin feat/issue-<n>-<slug>`.
   5. **Genera la Pull Request verso `main` (senza token):**

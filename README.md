@@ -4,7 +4,7 @@
 > The Password Generator application (**.NET 11 Minimal API** + **Flutter Web** + **SQLite** + **Cypress E2E**) is intentionally used as a realistic multi-stack **sandbox** to design, test, and document production-grade AI development patterns—moving beyond prompt-driven *"vibe coding"* into deterministic, auditable, and secure agent orchestration.
 
 [![Study Journal (IT)](https://img.shields.io/badge/AI_Study_Journal-readme__studio.md_%28IT%29-blue)](readme_studio.md)
-[![Shared Contract](https://img.shields.io/badge/Agent_Contract-AGENTS.md-green)](AGENTS.md)
+[![Shared Contract](https://img.shields.io/badge/Agent_Contract-docs%2Fcontract.md-green)](docs/contract.md)
 [![Zero-Dep MCP](https://img.shields.io/badge/Custom_MCP_Plugins-2_Zero--Dep_Node.js-purple)](#3-zero-dependency-custom-mcp-plugins)
 [![Hooks Tested](https://img.shields.io/badge/Lifecycle_Hooks-PreToolUse_%7C_PostToolUse_%7C_Stop-orange)](#2-deterministic-lifecycle-hooks--defense-in-depth)
 
@@ -18,7 +18,7 @@ Real-world software teams rarely work on single-file scripts. They maintain mult
 
 This project explores how to **engineer guardrails around AI coding agents** so they can safely ship full-stack features across three different stacks (`.NET`, `Flutter/Dart`, `Cypress/JS`):
 
-- **Contract-driven development** with a single source of truth ([`AGENTS.md`](AGENTS.md)).
+- **Contract-driven development & Context Engineering** with a lean always-on root [`AGENTS.md`](AGENTS.md), hierarchical stack rules (`backend/AGENTS.md`, `frontend/AGENTS.md`, `tests/AGENTS.md`), and a single on-demand source of truth ([`docs/contract.md`](docs/contract.md)).
 - **Role isolation & least privilege** via scoped subagents and a mandatory read-only code reviewer gate.
 - **Deterministic enforcement** through lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`) backed by automated unit tests.
 - **Zero-dependency custom MCP servers** for direct database inspection and tokenless GitHub issue workflows.
@@ -35,7 +35,7 @@ flowchart TD
     MCP --> HITL{"Human-in-the-Loop Approval"}
     HITL -- Declined --> Track["Mark Handled in Local State"]
     HITL -- Approved --> Branch["Create Isolated Branch (feat/issue-N-slug)"]
-    Branch --> Contract["Update Shared Contract (AGENTS.md)"]
+    Branch --> Contract["Update Shared Contract (docs/contract.md)"]
     Contract --> BE["Subagent: backend (/backend - .NET 11 + SQLite)"]
     Contract --> FE["Subagent: frontend (/frontend - Flutter Web)"]
     BE --> Hooks["Deterministic Hooks (PreToolUse / PostToolUse / Stop)"]
@@ -55,7 +55,7 @@ Every pattern below is implemented with working code, configuration, and tests i
 
 | Pillar | Where in the Repo | Key Engineering Concept |
 | :--- | :--- | :--- |
-| **1. Persistent Rules** | [`AGENTS.md`](AGENTS.md) | Single source of truth for REST contracts, validation rules, localized UI labels, multi-agent workflow, and automatic study-journal updates. |
+| **1. Persistent Rules & Context Engineering** | [`AGENTS.md`](AGENTS.md), [`docs/contract.md`](docs/contract.md), `*/AGENTS.md` | Lean always-on root rules (~2.8 KB, down 70% from 9.5 KB) pointing to a single on-demand API/UI contract (`docs/contract.md`) plus stable hierarchical stack rules (`backend/`, `frontend/`, `tests/`) to stay well below Antigravity's 24 KB per-file / 20K-token rule budgets without duplicating contracts. |
 | **2. Scoped Subagents & Review Gate** | [`.agents/agents/`](.agents/agents/) (`backend`, `frontend`, `test`, `reviewer`) | Domain isolation per directory + **least privilege** (all sandboxed; [`reviewer`](.agents/agents/reviewer/agent.md) has **read-only** tools and acts as a mandatory `APPROVE` / `REQUEST_CHANGES` gate). |
 | **3. Deterministic Lifecycle Hooks** | [`.agents/hooks.json`](.agents/hooks.json), [`.agents/hooks/`](.agents/hooks/) | Deterministic Node.js scripts on `PreToolUse`, `PostToolUse`, and `Stop` that enforce `fvm` safely, auto-format on edit, and verify style + `dart analyze --fatal-infos` before finishing a turn. |
 | **4. Custom MCP Plugins** | [`sqlite-db`](.agents/plugins/sqlite-db/server.mjs), [`github-issues`](.agents/plugins/github-issues/server.mjs) | Portable, **zero-dependency** Node.js 22+ MCP servers: direct SQLite inspection (`node:sqlite`, reused by Cypress E2E) and tokenless GitHub issue polling with ETag caching. |
@@ -75,7 +75,7 @@ Instead of letting a single prompt mutate the entire repository unchecked, respo
 | **`test`** | [`.agents/agents/test/agent.md`](.agents/agents/test/agent.md) | `/tests` only (Cypress E2E) | `read_file`, `write_file`, `edit_file`, `run_command` |
 | **`reviewer`** | [`.agents/agents/reviewer/agent.md`](.agents/agents/reviewer/agent.md) | Entire repo (**read-only**) | `read_file`, `run_command` |
 
-Before any task is considered complete, `reviewer` audits the diff against `AGENTS.md`, security constraints, edge cases, and test coverage, issuing either `APPROVE` or `REQUEST_CHANGES` (`[BLOCKER]` findings trigger an automatic fix loop back to the owning subagent).
+Before any task is considered complete, `reviewer` audits the diff against `docs/contract.md` and `AGENTS.md`, security constraints, edge cases, and test coverage, issuing either `APPROVE` or `REQUEST_CHANGES` (`[BLOCKER]` findings trigger an automatic fix loop back to the owning subagent).
 
 ### 2. Deterministic Lifecycle Hooks & *Defense in Depth*
 Prompt rules alone can occasionally be missed by an LLM. Here, shared formatting rules (`.editorconfig`, `frontend/analysis_options.yaml`, `tests/.prettierrc.json`) are enforced **deterministically** via [`.agents/hooks.json`](.agents/hooks.json):
@@ -107,7 +107,7 @@ Both plugins live inside [`.agents/plugins/`](.agents/plugins/) and run on **Nod
 ### 4. On-Demand Skills (*Progressive Disclosure*)
 Located in [`.agents/skills/`](.agents/skills/), each skill exposes only `name` and `description` at session start and loads its full instructions, helper scripts, or reference checklists only when relevant:
 
-- [`add-full-stack-feature`](.agents/skills/add-full-stack-feature/SKILL.md) — orchestrates contract updates (`AGENTS.md`), parallel `backend` + `frontend` delegation (with on-demand templates in [`references/handoff-checklist.md`](.agents/skills/add-full-stack-feature/references/handoff-checklist.md)), Cypress E2E updates, docs, and the mandatory `reviewer` gate.
+- [`add-full-stack-feature`](.agents/skills/add-full-stack-feature/SKILL.md) — orchestrates contract updates (`docs/contract.md`), parallel `backend` + `frontend` delegation (with on-demand templates in [`references/handoff-checklist.md`](.agents/skills/add-full-stack-feature/references/handoff-checklist.md)), Cypress E2E updates, docs, and the mandatory `reviewer` gate.
 - [`run-e2e-suite`](.agents/skills/run-e2e-suite/SKILL.md) — builds Flutter Web, starts/checks the `.NET 11` backend using the loopback-restricted helper [`scripts/wait-for-backend.mjs`](.agents/skills/run-e2e-suite/scripts/wait-for-backend.mjs), runs Cypress, and cleans up background daemons.
 - [`watch-github-issues`](.agents/skills/watch-github-issues/SKILL.md) — combines recurring cron scheduling, `github-issues` MCP polling, HITL confirmation, branch isolation, `add-full-stack-feature`, and 1-click PR creation.
 
@@ -128,7 +128,9 @@ node --test .agents/plugins/github-issues/github-issues-client.test.mjs
 
 ```text
 generatore-password_ai/
-├── AGENTS.md                        # Shared API/UI contract, coding conventions, and multi-agent rules
+├── AGENTS.md                        # Lean always-on root rules, language conventions, and multi-agent workflow
+├── docs/
+│   └── contract.md                  # Single Source of Truth API/UI contract & SQLite schema (loaded on-demand)
 ├── readme_studio.md                 # AI Engineering Study Journal & chronological learning log (IT)
 ├── .editorconfig                    # Unified coding style rules across backend, frontend, and tests
 ├── .agents/
@@ -139,10 +141,10 @@ generatore-password_ai/
 │   └── plugins/
 │       ├── sqlite-db/               # Zero-dependency local SQLite MCP server plugin (Node.js node:sqlite)
 │       └── github-issues/           # Zero-dependency, tokenless GitHub Issues MCP plugin + tests
-├── backend/                         # Sandbox REST API (.NET 11 Minimal API + EF Core SQLite)
+├── backend/                         # Sandbox REST API (.NET 11 Minimal API + EF Core SQLite + backend/AGENTS.md)
 │   └── data/passwords.db            # Local SQLite database (auto-created on startup, gitignored)
-├── frontend/                        # Sandbox UI (Flutter Web, Material 3, Light/Dark theme)
-└── tests/                           # End-to-End test suite (Cypress + SQLite MCP assertions + Prettier)
+├── frontend/                        # Sandbox UI (Flutter Web, Material 3, Light/Dark theme + frontend/AGENTS.md)
+└── tests/                           # End-to-End test suite (Cypress + SQLite MCP assertions + Prettier + tests/AGENTS.md)
 ```
 
 ---
@@ -153,8 +155,8 @@ Even though the primary goal of this repo is AI Engineering, the underlying sand
 
 - **Cryptographically Secure Password Mode:** Generates random passwords (up to 256 characters) using .NET's `RandomNumberGenerator` with Fisher-Yates shuffle, with toggles for numbers and special symbols.
 - **Italian Passphrase Mode:** Generates memorable Italian word passphrases (2–20 ASCII lowercase words) with customizable separator (up to 3 characters), optional title-case capitalization, and optional random number (`0`–`99`) appended to a random word.
-- **Local SQLite Credential Storage:** Save generated passwords/passphrases with a service name and username into `backend/data/passwords.db` (auto-created on startup, gitignored).
-- **Saved Services Screen, Search & Inline Editing:** Navigate between `"Generatore"` and `"Servizi Salvati"` to browse, search case-insensitively (`GET /saved-passwords?search=...`), inspect details (`serviceName`, `username`, `password`, `createdAt`), edit entries (`PUT /saved-passwords/{id}`), toggle visibility (masked by default), copy to clipboard, or delete records.
+- **Local SQLite Credential Storage:** Save generated passwords/passphrases with a service name, username, and optional notes into `backend/data/passwords.db` (auto-created on startup with idempotent schema migration, gitignored).
+- **Saved Services Screen, Search & Inline Editing:** Navigate between `"Generatore"` and `"Servizi Salvati"` to browse, search case-insensitively (`GET /saved-passwords?search=...`) across service name, username, or notes, inspect details (`serviceName`, `username`, `password`, `notes`, `createdAt`), edit entries (`PUT /saved-passwords/{id}`), toggle visibility (masked by default), copy to clipboard, or delete records.
 - **Light & Dark Theme:** Material 3 theme toggle persisted in browser `localStorage`.
 - **Interactive API Docs:** OpenAPI specification with Scalar UI (`/scalar/v1`).
 
@@ -221,20 +223,21 @@ Generates either a random password (default) or an Italian passphrase.
 
 ### 2. Saved Passwords API (Local SQLite)
 
-Persists records in `backend/data/passwords.db` inside table `saved_passwords` (`id`, `service_name`, `username`, `password`, `created_at` in ISO 8601 UTC).
+Persists records in `backend/data/passwords.db` inside table `saved_passwords` (`id`, `service_name`, `username`, `password`, `notes` nullable, `created_at` in ISO 8601 UTC; existing databases are automatically migrated via `ALTER TABLE` on startup).
 
 | Method | Endpoint | Description | Responses |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/saved-passwords` | List saved services ordered by newest first (`id DESC`), with optional case-insensitive `?search=...` filter (max `100` chars) matching `serviceName` or `username` | `200 OK`, `400 Bad Request` |
+| `GET` | `/saved-passwords` | List saved services ordered by newest first (`id DESC`), with optional case-insensitive `?search=...` filter (max `100` chars) matching `serviceName`, `username`, or `notes` | `200 OK`, `400 Bad Request` |
 | `GET` | `/saved-passwords/{id}` | Get full details of a single saved service | `200 OK`, `404 Not Found` |
-| `POST` | `/saved-passwords` | Save a new service credential | `201 Created`, `400 Bad Request` |
-| `PUT` | `/saved-passwords/{id}` | Update an existing service credential (`serviceName`, `username`, `password`), preserving `id` and `createdAt` | `200 OK`, `400 Bad Request`, `404 Not Found` |
+| `POST` | `/saved-passwords` | Save a new service credential (with optional `notes`) | `201 Created`, `400 Bad Request` |
+| `PUT` | `/saved-passwords/{id}` | Update an existing service credential (`serviceName`, `username`, `password`, optional `notes`), preserving `id` and `createdAt` | `200 OK`, `400 Bad Request`, `404 Not Found` |
 | `DELETE` | `/saved-passwords/{id}` | Delete a saved service by ID | `204 No Content`, `404 Not Found` |
 
 Validation rules for `POST` and `PUT` (`400 Bad Request` -> `{"error": "..."}`):
 - `serviceName`: required (non-blank after trim), max `100` characters
 - `username`: required (non-blank after trim), max `150` characters
 - `password`: required (non-blank after trim), max `256` characters
+- `notes`: optional (omitted/`null`/whitespace-only stored as `null`), max `500` characters after trim
 
 Interactive documentation when the backend is running:
 - **Scalar UI:** `http://localhost:5000/scalar/v1`
@@ -293,10 +296,10 @@ npm run --prefix tests format:check
 <summary><strong>Project Language & UI Conventions</strong></summary>
 
 - **Code Language:** All backend, frontend, test, hook, and MCP plugin code (files, classes, methods, variables, comments) is written strictly in **English**.
-- **User Interface Language:** User-facing strings and labels are localized in **Italian** (full contract in [`AGENTS.md`](AGENTS.md)):
+- **User Interface Language:** User-facing strings and labels are localized in **Italian** (full contract in [`docs/contract.md`](docs/contract.md)):
   - Navigation & Theme: `"Generatore"`, `"Servizi Salvati"`, `"Passa alla modalità scura"` / `"Passa alla modalità chiara"`
   - Generator: `"Password"`, `"Passphrase"`, `"Lunghezza"`, `"Includi Numeri"`, `"Includi Simboli"`, `"Numero di Parole"`, `"Separatore"`, `"Iniziali Maiuscole"`, `"Genera Password"`
-  - Save form: `"Nome Servizio"`, `"Username"`, `"Salva Password"`, `"Password salvata"`, `"Inserisci nome servizio e username"`
-  - Saved Services screen: `"Servizi Salvati"`, `"Cerca servizio"`, `"Pulisci ricerca"`, `"Nessun servizio salvato"`, `"Nessun risultato trovato"`, `"Creata il"`, `"Mostra password"` / `"Nascondi password"`, `"Copia"`, `"Modifica"`, `"Salva modifiche"`, `"Annulla"`, `"Servizio aggiornato"`, `"Inserisci nome servizio, username e password"`, `"Elimina"`
+  - Save form: `"Nome Servizio"`, `"Username"`, `"Note (opzionale)"`, `"Salva Password"`, `"Password salvata"`, `"Inserisci nome servizio e username"`
+  - Saved Services screen: `"Servizi Salvati"`, `"Cerca servizio"`, `"Pulisci ricerca"`, `"Nessun servizio salvato"`, `"Nessun risultato trovato"`, `"Note"`, `"Nessuna nota"`, `"Creata il"`, `"Mostra password"` / `"Nascondi password"`, `"Copia"`, `"Modifica"`, `"Salva modifiche"`, `"Annulla"`, `"Servizio aggiornato"`, `"Inserisci nome servizio, username e password"`, `"Elimina"`
 
 </details>

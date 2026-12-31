@@ -10,6 +10,7 @@ public interface ISavedPasswordRequest
     string? ServiceName { get; }
     string? Username { get; }
     string? Password { get; }
+    string? Notes { get; }
 }
 
 /// <summary>
@@ -18,7 +19,8 @@ public interface ISavedPasswordRequest
 public record CreateSavedPasswordRequest(
     [property: JsonPropertyName("serviceName")] string? ServiceName = null,
     [property: JsonPropertyName("username")] string? Username = null,
-    [property: JsonPropertyName("password")] string? Password = null
+    [property: JsonPropertyName("password")] string? Password = null,
+    [property: JsonPropertyName("notes")] string? Notes = null
 ) : ISavedPasswordRequest;
 
 /// <summary>
@@ -27,7 +29,8 @@ public record CreateSavedPasswordRequest(
 public record UpdateSavedPasswordRequest(
     [property: JsonPropertyName("serviceName")] string? ServiceName = null,
     [property: JsonPropertyName("username")] string? Username = null,
-    [property: JsonPropertyName("password")] string? Password = null
+    [property: JsonPropertyName("password")] string? Password = null,
+    [property: JsonPropertyName("notes")] string? Notes = null
 ) : ISavedPasswordRequest;
 
 /// <summary>
@@ -38,6 +41,7 @@ public record SavedPasswordResponse(
     [property: JsonPropertyName("serviceName")] string ServiceName,
     [property: JsonPropertyName("username")] string Username,
     [property: JsonPropertyName("password")] string Password,
+    [property: JsonPropertyName("notes")] string? Notes,
     [property: JsonPropertyName("createdAt")] string CreatedAt
 );
 

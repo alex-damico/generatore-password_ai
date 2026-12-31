@@ -13,6 +13,7 @@ void main() {
     'serviceName': 'GitHub',
     'username': 'mario.rossi',
     'password': 'Ab1!Cd2@Ef3#Gh4\$',
+    'notes': 'Account lavoro',
     'createdAt': '2026-12-06T11:00:00Z',
   };
 
@@ -148,6 +149,7 @@ void main() {
 
       expect(detail.id, 42);
       expect(detail.serviceName, 'GitHub');
+      expect(detail.notes, 'Account lavoro');
     });
 
     test('fetchById surfaces backend error message on HTTP 404', () async {
@@ -171,12 +173,13 @@ void main() {
     });
 
     test(
-      'save sends POST payload and returns created item on HTTP 201',
+      'save sends POST payload with optional notes and returns created item on HTTP 201',
       () async {
         const requestPayload = SavePasswordRequest(
           serviceName: 'GitHub',
           username: 'mario.rossi',
           password: 'Ab1!Cd2@Ef3#Gh4\$',
+          notes: '  Account lavoro  ',
         );
 
         final client = MockClient((request) async {
@@ -189,7 +192,12 @@ void main() {
             request.headers['Content-Type'],
             startsWith('application/json'),
           );
-          expect(jsonDecode(request.body), requestPayload.toJson());
+          expect(jsonDecode(request.body), {
+            'serviceName': 'GitHub',
+            'username': 'mario.rossi',
+            'password': 'Ab1!Cd2@Ef3#Gh4\$',
+            'notes': 'Account lavoro',
+          });
           return http.Response(jsonEncode(sampleItemJson), 201);
         });
 
@@ -198,6 +206,37 @@ void main() {
 
         expect(created.id, 1);
         expect(created.serviceName, 'GitHub');
+        expect(created.notes, 'Account lavoro');
+      },
+    );
+
+    test(
+      'save normalizes empty or whitespace notes to null in POST payload',
+      () async {
+        const requestPayload = SavePasswordRequest(
+          serviceName: 'GitHub',
+          username: 'mario.rossi',
+          password: 'Ab1!Cd2@Ef3#Gh4\$',
+          notes: '   ',
+        );
+
+        final client = MockClient((request) async {
+          expect(jsonDecode(request.body), {
+            'serviceName': 'GitHub',
+            'username': 'mario.rossi',
+            'password': 'Ab1!Cd2@Ef3#Gh4\$',
+            'notes': null,
+          });
+          return http.Response(
+            jsonEncode({...sampleItemJson, 'notes': null}),
+            201,
+          );
+        });
+
+        final service = HttpSavedPasswordService(client: client);
+        final created = await service.save(requestPayload);
+
+        expect(created.notes, isNull);
       },
     );
 
@@ -246,13 +285,14 @@ void main() {
     });
 
     test(
-      'updateSavedPassword sends PUT payload and returns updated item on HTTP 200',
+      'updateSavedPassword sends PUT payload with notes and returns updated item on HTTP 200',
       () async {
         final updatedJson = {
           'id': 5,
           'serviceName': 'GitHub Enterprise',
           'username': 'mario.updated',
           'password': 'NewPassword99!',
+          'notes': 'SSO aziendale',
           'createdAt': '2026-12-06T11:00:00Z',
         };
 
@@ -270,6 +310,7 @@ void main() {
             'serviceName': 'GitHub Enterprise',
             'username': 'mario.updated',
             'password': 'NewPassword99!',
+            'notes': 'SSO aziendale',
           });
           return http.Response(jsonEncode(updatedJson), 200);
         });
@@ -280,13 +321,50 @@ void main() {
           serviceName: 'GitHub Enterprise',
           username: 'mario.updated',
           password: 'NewPassword99!',
+          notes: '  SSO aziendale  ',
         );
 
         expect(updated.id, 5);
         expect(updated.serviceName, 'GitHub Enterprise');
         expect(updated.username, 'mario.updated');
         expect(updated.password, 'NewPassword99!');
+        expect(updated.notes, 'SSO aziendale');
         expect(updated.createdAt, '2026-12-06T11:00:00Z');
+      },
+    );
+
+    test(
+      'updateSavedPassword sends null notes when cleared or whitespace-only',
+      () async {
+        final updatedJson = {
+          'id': 5,
+          'serviceName': 'GitHub Enterprise',
+          'username': 'mario.updated',
+          'password': 'NewPassword99!',
+          'notes': null,
+          'createdAt': '2026-12-06T11:00:00Z',
+        };
+
+        final client = MockClient((request) async {
+          expect(jsonDecode(request.body), {
+            'serviceName': 'GitHub Enterprise',
+            'username': 'mario.updated',
+            'password': 'NewPassword99!',
+            'notes': null,
+          });
+          return http.Response(jsonEncode(updatedJson), 200);
+        });
+
+        final service = HttpSavedPasswordService(client: client);
+        final updated = await service.updateSavedPassword(
+          id: 5,
+          serviceName: 'GitHub Enterprise',
+          username: 'mario.updated',
+          password: 'NewPassword99!',
+          notes: '   ',
+        );
+
+        expect(updated.notes, isNull);
       },
     );
 

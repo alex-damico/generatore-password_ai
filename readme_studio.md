@@ -9,7 +9,7 @@ Questo file viene aggiornato progressivamente ogni volta che affrontiamo un nuov
 
 | Strumento | Percorso nel progetto | Quando si attiva | A cosa serve in sintesi |
 | :--- | :--- | :--- | :--- |
-| **Rules** | `AGENTS.md` (o `GEMINI.md`) | Sempre (o gerarchico per cartella) | Definire vincoli fissi, contratti, convenzioni di codice e preferenze di progetto |
+| **Rules** | `AGENTS.md` + `*/AGENTS.md` + `docs/contract.md` | Sempre (root snella) + gerarchico/on-demand | Definire vincoli fissi nella root, regole di stack locali e contratto condiviso on-demand |
 | **Subagenti** | `.agents/agents/<nome>/agent.md` | Su delega del coordinatore | Isolare ruoli specializzati con perimetro, istruzioni e tool separati |
 | **Hooks** | `.agents/hooks.json` + `.agents/hooks/` | Automatico sugli eventi del ciclo di vita | Applicare controlli e automazioni **deterministiche** (script) prima/dopo i tool o a fine turno |
 | **MCP & Plugin** | `.agents/plugins/<nome>/` | Quando l'agente chiama un tool esterno | Collegare l'agente a sistemi esterni (DB, API, servizi) tramite pacchetti portabili |
@@ -26,13 +26,10 @@ Le **Rules** sono istruzioni persistenti che l'agente carica automaticamente per
 - **Sempre attive:** ideali per vincoli che devono valere *sempre*, ma vanno tenute concise per non sprecare finestra di contesto (esistono limiti per file e un budget dedicato alle regole).
 
 ### Come sono usate in questo progetto
-Il file `AGENTS.md` nella root è la "fonte di verità" condivisa tra tutti gli agenti e contiene:
-- Struttura delle cartelle (`/backend`, `/frontend`, `/tests`).
-- Contratto API REST completo (`POST /genera-password` in modalità Password/Passphrase e CRUD su `/saved-passwords`) con codici HTTP e regole di validazione.
-- Etichette UI obbligatorie in **italiano** e convenzione del codice rigorosamente in **inglese**.
-- Convenzione di ambiente (`fvm` per Flutter/Dart se installato nel `PATH`, altrimenti fallback su `flutter`/`dart`) e riferimento al plugin SQLite MCP.
-- Regola del workflow multi-agente con code review obbligatoria tramite `reviewer`.
-- Regola di aggiornamento automatico di questo stesso `readme_studio.md` ad ogni nuovo argomento studiato.
+Le regole sono organizzate secondo un'architettura di **Context Engineering a 3 livelli** (dopo il refactoring del 2026-12-31):
+1. **Root snella (`AGENTS.md`, *always-on*, ~2,8 KB):** contiene solo le regole sempre valide (struttura cartelle, lingua codice EN / UI IT, workflow multi-agente + gate `reviewer`, aggiornamento di `readme_studio.md`) e il **puntatore obbligatorio** a `docs/contract.md`.
+2. **Contratto unico on-demand (`docs/contract.md`, *Single Source of Truth*, ~7,1 KB):** contiene il contratto API REST completo, lo schema SQLite e tutte le etichette UI italiane. Viene letto solo quando si lavora su codice, test o review — e **si aggiorna un solo file** a ogni nuova feature, evitando duplicazioni e *contract drift*.
+3. **Regole gerarchiche stabili per stack (`backend/AGENTS.md`, `frontend/AGENTS.md`, `tests/AGENTS.md`, ~1,2 KB ciascuno):** contengono solo le convenzioni tecniche specifiche di ciascuno stack (EF Core/CORS, `fvm`/Flutter Web, Cypress/SQLite MCP), che non cambiano ad ogni nuova feature. Si attivano automaticamente se una sessione parte in quella sottocartella (walk-up dalla `CWD` alla root) e sono referenziate esplicitamente dai rispettivi subagenti quando si opera dalla root.
 
 ---
 
@@ -57,7 +54,7 @@ In `.agents/agents/` sono definiti 4 subagenti, tutti con `commandExecutionPolic
 | **`reviewer`** | `.agents/agents/reviewer/agent.md` | Tutto il repo in **sola lettura** | `read_file`, `run_command` |
 
 **Pattern Gate di Revisione (`reviewer`):**
-Prima di chiudere un task o fare commit, `reviewer` verifica contratto `AGENTS.md`, edge case, sicurezza, perimetro e test, emettendo un verdetto `APPROVE` oppure `REQUEST_CHANGES` (con finding `[BLOCKER]`, `[WARNING]`, `[SUGGESTION]`). Se c'è almeno un `[BLOCKER]`, si riassegna il fix all'agente proprietario e si ripete la review fino ad `APPROVE`.
+Prima di chiudere un task o fare commit, `reviewer` verifica contratto `docs/contract.md`, regole `AGENTS.md`, edge case, sicurezza, perimetro e test, emettendo un verdetto `APPROVE` oppure `REQUEST_CHANGES` (con finding `[BLOCKER]`, `[WARNING]`, `[SUGGESTION]`). Se c'è almeno un `[BLOCKER]`, si riassegna il fix all'agente proprietario e si ripete la review fino ad `APPROVE`.
 
 ---
 
@@ -135,7 +132,7 @@ In `.agents/skills/` sono state create **3 skill di progetto**, che applicano co
    - `SKILL.md`: guida l'agente passo passo nella build Flutter Web (`fvm` se presente, altrimenti `flutter`), verifica/avvio del backend .NET 11 su `:5000`, esecuzione della suite Cypress (`npm run --prefix tests test:e2e` o singolo spec) e pulizia finale obbligatoria dei daemon.
    - `scripts/wait-for-backend.mjs`: esempio di **executable helper** (Node.js zero dipendenze) che fa polling su `http://localhost:5000/saved-passwords` accettando solo host loopback (`localhost`, `127.0.0.1`, `[::1]`).
 2. **`add-full-stack-feature`** (`.agents/skills/add-full-stack-feature/`):
-   - `SKILL.md`: orchestra il flusso end-to-end completo (`AGENTS.md` -> delega parallela `backend` + `frontend` -> test E2E `test` -> aggiornamento documentazione -> gate obbligatorio `reviewer` fino ad `APPROVE`).
+   - `SKILL.md`: orchestra il flusso end-to-end completo (`docs/contract.md` -> delega parallela `backend` + `frontend` -> test E2E `test` -> aggiornamento documentazione -> gate obbligatorio `reviewer` fino ad `APPROVE`).
    - `references/handoff-checklist.md`: esempio di **progressive disclosure** — i template di delega per i 4 subagenti stanno in `references/` e vengono letti solo quando il coordinatore sta effettivamente orchestrando una feature, tenendo snello `SKILL.md`.
 3. **`watch-github-issues`** (`.agents/skills/watch-github-issues/`):
    - `SKILL.md`: combina il tool nativo `schedule` (polling cron ricorrente) con il server MCP `github-issues`, chiede conferma esplicita all'utente (*Human-in-the-Loop*), crea un branch isolato `feat/issue-<n>-<slug>`, invoca `add-full-stack-feature`, pusha il branch via SSH e genera il link PR verso `main` (`create_pull_request` con `Closes #<n>`).
@@ -161,7 +158,7 @@ Le skill si attivano in **linguaggio naturale** (quando la richiesta corrisponde
 
 ## 6. Guida rapida: quando usare cosa?
 
-- *"Voglio che l'agente rispetti sempre queste convenzioni/contratti"* -> **Rule** (`AGENTS.md`).
+- *"Voglio che l'agente rispetti sempre queste convenzioni globali/locali"* -> **Rule** (`AGENTS.md` snello nella root + `*/AGENTS.md` per stack), con **contratto condiviso on-demand** in `docs/contract.md` puntato dalla root.
 - *"Voglio forzare deterministicamente un controllo/formattazione ogni volta che succede X"* -> **Hook** (`.agents/hooks.json`).
 - *"Voglio un ruolo isolato che operi solo su una cartella o in sola lettura"* -> **Subagente** (`.agents/agents/`).
 - *"Voglio dare all'agente accesso diretto a un DB o strumento esterno"* -> **MCP / Plugin** (`.agents/plugins/`).
@@ -172,6 +169,22 @@ Anche se esiste un **Hook** deterministico (come `fvm-enforce` in `.agents/hooks
 - **L'hook è la cintura di sicurezza, non la documentazione:** protegge dagli errori dell'agente durante `run_command` sulle macchine con `fvm`, ma può essere disattivato localmente (`DISABLE_FVM_HOOK=1`) o non esistere in altri client/terminali manuali.
 - **Copertura oltre `run_command`:** un hook su `run_command` non corregge comandi scritti dentro script CI, file di configurazione o risposte testuali all'utente; istruire il modello nelle Rules/Skills mantiene coerenza ovunque.
 - **Fallback esplicito (Team-Safe):** scrivere *"usa `fvm` se disponibile nel `PATH`, altrimenti `flutter`/`dart`"* invece di *"usa sempre `fvm`"* allinea Rules/Skills al comportamento reale degli hook (`enforce-fvm.mjs` e `style-utils.mjs`), evitando errori `fvm: command not found` per chi clona il progetto con un'installazione globale di Flutter senza FVM.
+
+### Pattern "Context Engineering": Root Snella + Pointer Pattern + Hierarchical Rules
+Inserire tutto il contratto applicativo nella root `AGENTS.md` funziona bene su progetti piccoli, ma cresce linearmente a ogni feature e presenta due limiti concreti in Antigravity:
+- **Costi di contesto fissi ad ogni turno:** anche nelle conversazioni esplorative o di studio, il modello paga ad ogni turno l'intero testo del contratto.
+- **Limiti tecnici delle Rules:** Antigravity applica un cap di **24 KB (24.000 byte)** per singolo file di regole (oltre il quale il file viene troncato) e un **budget aggregato di 20.000 token** per le regole *always-on* (oltre il quale le regole vengono declassate a puntatori di file).
+
+**Perché NON spezzare il contratto in 3 file?**  
+Duplicare il contratto API/UI dentro `/backend`, `/frontend` e `/tests` costringerebbe ad aggiornare 3 file a ogni feature aumentando il rischio di *contract drift*. La soluzione corretta separa le informazioni per **frequenza d'uso** e **stabilità**:
+
+| File | Caricamento | Frequenza di modifica | Dimensione nel progetto |
+| :--- | :--- | :--- | :--- |
+| `AGENTS.md` (root) | **Always-on** (ogni turno) | Raramente | **2.845 byte** *(prima: 9.511 byte → **-70%**)* |
+| `docs/contract.md` | **On-demand** (*Pointer Pattern*) | Ad ogni nuova feature (**1 solo file**) | **7.141 byte** |
+| `backend/AGENTS.md`, `frontend/AGENTS.md`, `tests/AGENTS.md` | **Gerarchico** (walk-up da `CWD`) o letto dal subagente | Raramente (solo convenzioni di stack) | **1.175–1.256 byte** ciascuno |
+
+**Dettaglio importante della scoperta gerarchica:** Antigravity risale dalla directory corrente (`CWD`) fino alla root del repository. Se la sessione parte nella root, `backend/AGENTS.md` non viene iniettato automaticamente: per questo i subagenti di dominio (`.agents/agents/*.md`) e `handoff-checklist.md` istruiscono ogni agente a leggere sia `docs/contract.md` sia il proprio `<stack>/AGENTS.md`.
 
 ### Pattern "Human-in-the-Loop" & Difesa da Indirect Prompt Injection (Polling GitHub)
 Collegare un agente AI a fonti esterne pubbliche (come le Issue di un repository GitHub pubblico) introduce il rischio di **Indirect Prompt Injection**: un utente sconosciuto potrebbe aprire una issue contenente istruzioni malevole nascoste nel testo.
@@ -194,3 +207,4 @@ Le 3 difese applicate in questo progetto (`.agents/plugins/github-issues/` + `.a
 - **2026-12-07** (`eda839b`): **Gate di Code Review (`reviewer`)** — aggiunta del subagente `reviewer` in sola lettura (`.agents/agents/reviewer/agent.md`), regola di review obbligatoria in `AGENTS.md` e hardening degli hook.
 - **2026-12-28** (`e584ec6`): **Skills di progetto, Diario di Studio & Portabilità Team-Safe** — creazione di `readme_studio.md` (con aggiornamento automatico via `AGENTS.md`), creazione delle prime due skill in `.agents/skills/` (`run-e2e-suite` con `scripts/wait-for-backend.mjs` e `add-full-stack-feature` con `references/handoff-checklist.md`), pattern *Defense in Depth* e fallback portabile `fvm` / `flutter`.
 - **2026-12-28:** **Polling GitHub Issues (`/schedule`), Plugin MCP `github-issues` (zero token), Branch/PR Isolation & Difesa da Indirect Prompt Injection** — trigger sicuro tramite commento dell'owner (`alex-damico` + `ai-task`), caching ETag `304`, conferma *Human-in-the-Loop*, sviluppo su branch dedicato `feat/issue-<n>-<slug>` con `add-full-stack-feature` e apertura PR verso `main` tramite `create_pull_request` (link precompilato 1-click senza `GITHUB_TOKEN`).
+- **2026-12-31:** **Context Engineering, Pointer Pattern & Hierarchical Rules** — estrazione del contratto condiviso API/UI in un'unica fonte di verità on-demand (`docs/contract.md`, 7.141 byte), riduzione del 70% della root `AGENTS.md` *always-on* (da 9.511 a 2.845 byte, ben sotto i limiti Antigravity di 24 KB/file e 20K token), introduzione di regole gerarchiche stabili per stack (`backend/AGENTS.md`, `frontend/AGENTS.md`, `tests/AGENTS.md`) e allineamento di subagenti, skill e documentazione.

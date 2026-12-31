@@ -87,11 +87,13 @@ class _SavedPasswordsPageState extends State<SavedPasswordsPage> {
     required String serviceName,
     required String username,
     required String password,
+    required String notes,
   }) async {
     final updated = await _controller.updateSelectedSavedPassword(
       serviceName: serviceName,
       username: username,
       password: password,
+      notes: notes,
     );
     if (!updated || !context.mounted) {
       return;
@@ -341,12 +343,13 @@ class _SavedPasswordsPageState extends State<SavedPasswordsPage> {
       },
       onStartEdit: _controller.startEditingSelected,
       onEditInputChanged: _controller.clearEditError,
-      onSaveEdit: (serviceName, username, password) => unawaited(
+      onSaveEdit: (serviceName, username, password, notes) => unawaited(
         _saveEdit(
           context,
           serviceName: serviceName,
           username: username,
           password: password,
+          notes: notes,
         ),
       ),
       onCancelEdit: _controller.cancelEditing,

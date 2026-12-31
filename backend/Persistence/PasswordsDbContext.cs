@@ -49,10 +49,17 @@ public class PasswordsDbContext : DbContext
                 .HasMaxLength(SavedPasswordEntity.MaxPasswordLength)
                 .IsRequired();
 
+            entity.Property(e => e.Notes)
+                .HasColumnName("notes")
+                .HasColumnType("TEXT")
+                .HasColumnOrder(4)
+                .HasMaxLength(SavedPasswordEntity.MaxNotesLength)
+                .IsRequired(false);
+
             entity.Property(e => e.CreatedAt)
                 .HasColumnName("created_at")
                 .HasColumnType("TEXT")
-                .HasColumnOrder(4)
+                .HasColumnOrder(5)
                 .IsRequired();
         });
     }

@@ -37,6 +37,8 @@ abstract final class AppStrings {
   static const String serviceNameHint = 'Es. GitHub';
   static const String usernameLabel = 'Username';
   static const String usernameHint = 'Es. mario.rossi';
+  static const String notesOptionalLabel = 'Note (opzionale)';
+  static const String notesHint = 'Es. Account lavoro';
   static const String savePasswordButtonLabel = 'Salva Password';
   static const String passwordSavedMessage = 'Password salvata';
   static const String saveValidationError =
@@ -55,6 +57,8 @@ abstract final class AppStrings {
   static const String retryButtonLabel = 'Riprova';
 
   static const String passwordFieldLabel = 'Password';
+  static const String notesLabel = 'Note';
+  static const String noNotesPlaceholder = 'Nessuna nota';
   static const String createdAtLabel = 'Creata il';
   static const String maskedPasswordPlaceholder = '••••••••••••';
 

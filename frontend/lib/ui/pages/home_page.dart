@@ -44,6 +44,7 @@ class _HomePageState extends State<HomePage> {
   late final TextEditingController _separatorController;
   late final TextEditingController _serviceNameController;
   late final TextEditingController _usernameController;
+  late final TextEditingController _notesController;
 
   @override
   void initState() {
@@ -73,6 +74,7 @@ class _HomePageState extends State<HomePage> {
     );
     _serviceNameController = TextEditingController();
     _usernameController = TextEditingController();
+    _notesController = TextEditingController();
   }
 
   @override
@@ -82,6 +84,7 @@ class _HomePageState extends State<HomePage> {
     _separatorController.dispose();
     _serviceNameController.dispose();
     _usernameController.dispose();
+    _notesController.dispose();
     _generatorController.dispose();
     _savedPasswordsController.dispose();
     super.dispose();
@@ -170,6 +173,7 @@ class _HomePageState extends State<HomePage> {
               separatorController: _separatorController,
               serviceNameController: _serviceNameController,
               usernameController: _usernameController,
+              notesController: _notesController,
               wrapInScaffold: false,
             )
           : SavedPasswordsPage(controller: _savedPasswordsController),

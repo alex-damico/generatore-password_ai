@@ -29,6 +29,7 @@ class PasswordGeneratorPage extends StatefulWidget {
     this.separatorController,
     this.serviceNameController,
     this.usernameController,
+    this.notesController,
     this.wrapInScaffold = true,
     super.key,
   });
@@ -42,6 +43,7 @@ class PasswordGeneratorPage extends StatefulWidget {
   final TextEditingController? separatorController;
   final TextEditingController? serviceNameController;
   final TextEditingController? usernameController;
+  final TextEditingController? notesController;
   final bool wrapInScaffold;
 
   @override
@@ -69,6 +71,9 @@ class _PasswordGeneratorPageState extends State<PasswordGeneratorPage> {
 
   late final TextEditingController _usernameController;
   late final bool _ownsUsernameController;
+
+  late final TextEditingController _notesController;
+  late final bool _ownsNotesController;
 
   @override
   void initState() {
@@ -120,6 +125,9 @@ class _PasswordGeneratorPageState extends State<PasswordGeneratorPage> {
 
     _ownsUsernameController = widget.usernameController == null;
     _usernameController = widget.usernameController ?? TextEditingController();
+
+    _ownsNotesController = widget.notesController == null;
+    _notesController = widget.notesController ?? TextEditingController();
   }
 
   @override
@@ -138,6 +146,9 @@ class _PasswordGeneratorPageState extends State<PasswordGeneratorPage> {
     }
     if (_ownsUsernameController) {
       _usernameController.dispose();
+    }
+    if (_ownsNotesController) {
+      _notesController.dispose();
     }
     if (_ownsGeneratorController) {
       _controller.dispose();
@@ -168,12 +179,14 @@ class _PasswordGeneratorPageState extends State<PasswordGeneratorPage> {
       serviceName: _serviceNameController.text,
       username: _usernameController.text,
       password: _controller.generatedPassword,
+      notes: _notesController.text,
     );
     if (!saved || !mounted) {
       return;
     }
     _serviceNameController.clear();
     _usernameController.clear();
+    _notesController.clear();
   }
 
   Future<void> _copyPassword() async {
@@ -302,6 +315,7 @@ class _PasswordGeneratorPageState extends State<PasswordGeneratorPage> {
                       SavePasswordSection(
                         serviceNameController: _serviceNameController,
                         usernameController: _usernameController,
+                        notesController: _notesController,
                         isSaving: _savedPasswordsController.isSaving,
                         errorMessage:
                             _savedPasswordsController.saveErrorMessage,

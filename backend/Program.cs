@@ -1,3 +1,4 @@
+using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using Backend.Models;
 using Backend.Persistence;
@@ -46,11 +47,12 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Ensure SQLite database file and saved_passwords table exist on startup
+// Ensure SQLite database file, saved_passwords table, and notes column exist on startup
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<PasswordsDbContext>();
     dbContext.Database.EnsureCreated();
+    EnsureNotesColumnExists(dbContext);
 }
 
 app.UseCors();
@@ -141,7 +143,7 @@ app.MapGet("/saved-passwords", async (string? search, SavedPasswordRepository re
     return Results.Ok(items);
 })
 .WithName("GetSavedPasswords")
-.WithSummary("List saved passwords ordered from most recent to oldest, with optional search filtering by service name or username")
+.WithSummary("List saved passwords ordered from most recent to oldest, with optional search filtering by service name, username, or notes")
 .Produces<IReadOnlyList<SavedPasswordResponse>>(StatusCodes.Status200OK)
 .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
 
@@ -174,6 +176,7 @@ app.MapPost("/saved-passwords", async (
         validated.ServiceName,
         validated.Username,
         validated.Password,
+        validated.Notes,
         cancellationToken);
     return Results.Created($"/saved-passwords/{created.Id}", created);
 })
@@ -198,6 +201,7 @@ app.MapPut("/saved-passwords/{id:long}", async (
         validated.ServiceName,
         validated.Username,
         validated.Password,
+        validated.Notes,
         cancellationToken);
 
     if (updated is null)
@@ -285,9 +289,62 @@ static bool TryValidateSavedPasswordRequest(
         return false;
     }
 
-    validated = new ValidatedSavedPasswordInput(serviceName, username, password);
+    string? trimmedNotes = request.Notes?.Trim();
+    string? notes = string.IsNullOrEmpty(trimmedNotes) ? null : trimmedNotes;
+    if (notes is not null && notes.Length > SavedPasswordRepository.MaxNotesLength)
+    {
+        error = new ErrorResponse(
+            $"Notes must not exceed {SavedPasswordRepository.MaxNotesLength} characters.");
+        return false;
+    }
+
+    validated = new ValidatedSavedPasswordInput(serviceName, username, password, notes);
     error = null;
     return true;
+}
+
+static void EnsureNotesColumnExists(PasswordsDbContext dbContext)
+{
+    var connection = dbContext.Database.GetDbConnection();
+    bool shouldClose = connection.State != ConnectionState.Open;
+    if (shouldClose)
+    {
+        connection.Open();
+    }
+
+    try
+    {
+        bool hasNotesColumn = false;
+        using (var pragmaCommand = connection.CreateCommand())
+        {
+            pragmaCommand.CommandText = "PRAGMA table_info(saved_passwords);";
+            using var reader = pragmaCommand.ExecuteReader();
+            int nameOrdinal = reader.GetOrdinal("name");
+            while (reader.Read())
+            {
+                if (!reader.IsDBNull(nameOrdinal) &&
+                    string.Equals(reader.GetString(nameOrdinal), "notes", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasNotesColumn = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasNotesColumn)
+        {
+            using var alterCommand = connection.CreateCommand();
+            alterCommand.CommandText = "ALTER TABLE saved_passwords ADD COLUMN notes TEXT NULL;";
+            alterCommand.ExecuteNonQuery();
+        }
+    }
+    finally
+    {
+        if (shouldClose)
+        {
+            connection.Close();
+        }
+    }
 }
 
 static string ResolveDatabasePath(IConfiguration configuration, string contentRootPath)
@@ -317,4 +374,4 @@ static string ResolveDatabasePath(IConfiguration configuration, string contentRo
     return Path.Combine(contentRootPath, "data", "passwords.db");
 }
 
-sealed record ValidatedSavedPasswordInput(string ServiceName, string Username, string Password);
+sealed record ValidatedSavedPasswordInput(string ServiceName, string Username, string Password, string? Notes);

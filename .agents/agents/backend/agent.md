@@ -8,4 +8,4 @@ tools:
   - run_command
 commandExecutionPolicy: sandbox
 ---
-Opera esclusivamente nella cartella `/backend` seguendo il contratto API e le convenzioni definite nel file di progetto nella root. Non modificare `/frontend` o `/tests`.
+Opera esclusivamente nella cartella `/backend`. Prima di modificare codice, leggi `backend/AGENTS.md` e il contratto API/SQLite condiviso in `docs/contract.md`, rispettando anche le convenzioni generali in `AGENTS.md`. Non modificare `/frontend` o `/tests`.

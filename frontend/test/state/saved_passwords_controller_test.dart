@@ -12,7 +12,15 @@ class _FakeSavedPasswordService implements SavedPasswordService {
   Future<List<SavedPassword>> Function(String? search)? onFetchAll;
   final List<String?> fetchAllCalls = [];
   final List<SavePasswordRequest> saveCalls = [];
-  final List<({int id, String serviceName, String username, String password})>
+  final List<
+    ({
+      int id,
+      String serviceName,
+      String username,
+      String password,
+      String? notes,
+    })
+  >
   updateCalls = [];
   final List<int> fetchByIdCalls = [];
   final List<int> deleteCalls = [];
@@ -35,7 +43,8 @@ class _FakeSavedPasswordService implements SavedPasswordService {
         .where(
           (item) =>
               item.serviceName.toLowerCase().contains(normalized) ||
-              item.username.toLowerCase().contains(normalized),
+              item.username.toLowerCase().contains(normalized) ||
+              (item.notes?.toLowerCase().contains(normalized) ?? false),
         )
         .toList();
   }
@@ -69,6 +78,7 @@ class _FakeSavedPasswordService implements SavedPasswordService {
       serviceName: request.serviceName,
       username: request.username,
       password: request.password,
+      notes: normalizeNotes(request.notes),
       createdAt: '2026-12-06T11:00:00Z',
     );
     stored = [created, ...stored];
@@ -81,12 +91,14 @@ class _FakeSavedPasswordService implements SavedPasswordService {
     required String serviceName,
     required String username,
     required String password,
+    String? notes,
   }) async {
     updateCalls.add((
       id: id,
       serviceName: serviceName,
       username: username,
       password: password,
+      notes: notes,
     ));
     if (nextError != null) {
       throw nextError!;
@@ -106,6 +118,7 @@ class _FakeSavedPasswordService implements SavedPasswordService {
       serviceName: serviceName,
       username: username,
       password: password,
+      notes: normalizeNotes(notes),
       createdAt: existing.createdAt,
     );
     stored = stored.map((item) => item.id == id ? updated : item).toList();
@@ -187,6 +200,36 @@ void main() {
           ),
         ]);
         expect(controller.items, hasLength(1));
+
+        controller.dispose();
+      },
+    );
+
+    test(
+      'saves optional trimmed notes and normalizes whitespace-only notes to null',
+      () async {
+        final service = _FakeSavedPasswordService();
+        final controller = SavedPasswordsController(service: service);
+
+        final savedWithNotes = await controller.savePassword(
+          serviceName: 'GitHub',
+          username: 'mario.rossi',
+          password: 'Ab1!Cd2@Ef3#Gh4\$',
+          notes: '  Account lavoro  ',
+        );
+        expect(savedWithNotes, isTrue);
+        expect(service.saveCalls.last.notes, 'Account lavoro');
+        expect(controller.items.first.notes, 'Account lavoro');
+
+        final savedWithBlankNotes = await controller.savePassword(
+          serviceName: 'Gmail',
+          username: 'mario@example.com',
+          password: 'Xy9!Za8@Bc7#De6\$',
+          notes: '   \n  ',
+        );
+        expect(savedWithBlankNotes, isTrue);
+        expect(service.saveCalls.last.notes, isNull);
+        expect(controller.items.first.notes, isNull);
 
         controller.dispose();
       },
@@ -471,6 +514,20 @@ void main() {
           'GitHub',
         ]);
 
+        // Matching item via notes is immediately visible in the filtered list.
+        final savedMatchingByNotes = await controller.savePassword(
+          serviceName: 'Bitbucket',
+          username: 'paolo',
+          password: 'BitbucketPassword1!',
+          notes: 'Repository git aziendale',
+        );
+        expect(savedMatchingByNotes, isTrue);
+        expect(controller.items.map((item) => item.serviceName), [
+          'Bitbucket',
+          'GitLab',
+          'GitHub',
+        ]);
+
         controller.dispose();
       },
     );
@@ -565,6 +622,7 @@ void main() {
           serviceName: '  GitHub Work  ',
           username: '  mario.work  ',
           password: 'NewPassword99!',
+          notes: '  Account principale  ',
         );
 
         expect(result, isTrue);
@@ -574,6 +632,7 @@ void main() {
             serviceName: 'GitHub Work',
             username: 'mario.work',
             password: 'NewPassword99!',
+            notes: 'Account principale',
           ),
         ]);
         expect(controller.isEditingSelected, isFalse);
@@ -583,8 +642,24 @@ void main() {
         expect(controller.selectedDetail?.serviceName, 'GitHub Work');
         expect(controller.selectedDetail?.username, 'mario.work');
         expect(controller.selectedDetail?.password, 'NewPassword99!');
+        expect(controller.selectedDetail?.notes, 'Account principale');
         expect(controller.items.first.serviceName, 'GitHub Work');
         expect(controller.items.first.username, 'mario.work');
+        expect(controller.items.first.notes, 'Account principale');
+
+        // Clearing notes in edit mode sends null and clears stored notes.
+        controller.startEditingSelected();
+        final cleared = await controller.updateSelectedSavedPassword(
+          serviceName: 'GitHub Work',
+          username: 'mario.work',
+          password: 'NewPassword99!',
+          notes: '   ',
+        );
+
+        expect(cleared, isTrue);
+        expect(service.updateCalls.last.notes, isNull);
+        expect(controller.selectedDetail?.notes, isNull);
+        expect(controller.items.first.notes, isNull);
 
         controller.dispose();
       },

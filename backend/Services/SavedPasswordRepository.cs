@@ -13,6 +13,7 @@ public class SavedPasswordRepository
     public const int MaxServiceNameLength = SavedPasswordEntity.MaxServiceNameLength;
     public const int MaxUsernameLength = SavedPasswordEntity.MaxUsernameLength;
     public const int MaxPasswordLength = SavedPasswordEntity.MaxPasswordLength;
+    public const int MaxNotesLength = SavedPasswordEntity.MaxNotesLength;
     public const int MaxSearchLength = 100;
 
     private readonly PasswordsDbContext _dbContext;
@@ -23,7 +24,7 @@ public class SavedPasswordRepository
     }
 
     /// <summary>
-    /// Retrieves saved passwords ordered from most recent to oldest, optionally filtered by service name or username.
+    /// Retrieves saved passwords ordered from most recent to oldest, optionally filtered by service name, username, or notes.
     /// </summary>
     public async Task<IReadOnlyList<SavedPasswordResponse>> GetAllAsync(
         string? search = null,
@@ -37,7 +38,8 @@ public class SavedPasswordRepository
             string pattern = $"%{EscapeLikePattern(trimmedSearch)}%";
             query = query.Where(entry =>
                 EF.Functions.Like(entry.ServiceName, pattern, @"\") ||
-                EF.Functions.Like(entry.Username, pattern, @"\"));
+                EF.Functions.Like(entry.Username, pattern, @"\") ||
+                (entry.Notes != null && EF.Functions.Like(entry.Notes, pattern, @"\")));
         }
 
         return await query
@@ -47,6 +49,7 @@ public class SavedPasswordRepository
                 entry.ServiceName,
                 entry.Username,
                 entry.Password,
+                entry.Notes,
                 entry.CreatedAt))
             .ToListAsync(cancellationToken);
     }
@@ -64,6 +67,7 @@ public class SavedPasswordRepository
                 entry.ServiceName,
                 entry.Username,
                 entry.Password,
+                entry.Notes,
                 entry.CreatedAt))
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -75,6 +79,7 @@ public class SavedPasswordRepository
         string serviceName,
         string username,
         string password,
+        string? notes = null,
         CancellationToken cancellationToken = default)
     {
         string createdAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
@@ -84,6 +89,7 @@ public class SavedPasswordRepository
             ServiceName = serviceName,
             Username = username,
             Password = password,
+            Notes = notes,
             CreatedAt = createdAt
         };
 
@@ -101,6 +107,7 @@ public class SavedPasswordRepository
         string serviceName,
         string username,
         string password,
+        string? notes = null,
         CancellationToken cancellationToken = default)
     {
         var entity = await _dbContext.SavedPasswords
@@ -114,6 +121,7 @@ public class SavedPasswordRepository
         entity.ServiceName = serviceName;
         entity.Username = username;
         entity.Password = password;
+        entity.Notes = notes;
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -147,6 +155,7 @@ public class SavedPasswordRepository
             ServiceName: entity.ServiceName,
             Username: entity.Username,
             Password: entity.Password,
+            Notes: entity.Notes,
             CreatedAt: entity.CreatedAt
         );
     }

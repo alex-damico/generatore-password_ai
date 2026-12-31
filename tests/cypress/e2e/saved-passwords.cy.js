@@ -6,6 +6,9 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
 
   const escapeSqlLiteral = (value) => `'${String(value).replace(/'/g, "''")}'`;
 
+  const escapeSqlNullableLiteral = (value) =>
+    value === null || value === undefined ? 'NULL' : escapeSqlLiteral(value);
+
   const formatExpectedLocalDate = (isoTimestamp) => {
     const date = new Date(isoTimestamp);
     const pad = (num) => String(num).padStart(2, '0');
@@ -37,12 +40,21 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     });
   };
 
-  const saveServiceViaUi = (serviceName, username, onSaved) => {
+  const saveServiceViaUi = (serviceName, username, optionsOrOnSaved) => {
+    const options =
+      typeof optionsOrOnSaved === 'function'
+        ? { onSaved: optionsOrOnSaved }
+        : optionsOrOnSaved || {};
+    const { notes = null, onSaved } = options;
+
     cy.clickGeneratePassword();
     cy.wait('@generatePasswordRequest').then((genInterception) => {
       expect(genInterception.response.statusCode).to.equal(200);
       cy.setServiceName(serviceName);
       cy.setUsername(username);
+      if (notes !== null) {
+        cy.setNotes(notes);
+      }
       cy.clickSavePassword();
 
       cy.wait('@savePasswordRequest').then((saveInterception) => {
@@ -57,7 +69,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
   before(() => {
     // Snapshot any pre-existing records via sqlite-db MCP so user data is restored after tests
     cy.mcpReadQuery(
-      'SELECT id, service_name, username, password, created_at FROM saved_passwords ORDER BY id ASC;'
+      'SELECT id, service_name, username, password, notes, created_at FROM saved_passwords ORDER BY id ASC;'
     ).then((result) => {
       originalRowsSnapshot = result.rows || [];
     });
@@ -68,11 +80,13 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     cy.mcpWriteQuery('DELETE FROM saved_passwords;').then(() => {
       originalRowsSnapshot.forEach((row) => {
         cy.mcpWriteQuery(
-          `INSERT INTO saved_passwords (id, service_name, username, password, created_at) VALUES (${Number(
+          `INSERT INTO saved_passwords (id, service_name, username, password, notes, created_at) VALUES (${Number(
             row.id
           )}, ${escapeSqlLiteral(row.service_name)}, ${escapeSqlLiteral(
             row.username
-          )}, ${escapeSqlLiteral(row.password)}, ${escapeSqlLiteral(row.created_at)});`
+          )}, ${escapeSqlLiteral(row.password)}, ${escapeSqlNullableLiteral(
+            row.notes
+          )}, ${escapeSqlLiteral(row.created_at)});`
         );
       });
     });
@@ -105,7 +119,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
       ]);
     });
 
-    // 2. Verify saved_passwords table exists and matches AGENTS.md schema
+    // 2. Verify saved_passwords table exists and matches docs/contract.md schema
     cy.mcpListTables().then((result) => {
       expect(result.exists).to.be.true;
       expect(result.tables).to.include('saved_passwords');
@@ -115,13 +129,15 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
       expect(schema.tableName).to.equal('saved_passwords');
       const columnsByName = Object.fromEntries(schema.columns.map((col) => [col.name, col]));
 
-      expect(Object.keys(columnsByName)).to.deep.equal([
+      expect(Object.keys(columnsByName)).to.have.members([
         'id',
         'service_name',
         'username',
         'password',
+        'notes',
         'created_at',
       ]);
+      expect(Object.keys(columnsByName)).to.have.length(6);
       expect(columnsByName.id.type).to.equal('INTEGER');
       expect(columnsByName.id.pk).to.equal(1);
       expect(columnsByName.service_name.type).to.equal('TEXT');
@@ -130,6 +146,8 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
       expect(columnsByName.username.notnull).to.equal(1);
       expect(columnsByName.password.type).to.equal('TEXT');
       expect(columnsByName.password.notnull).to.equal(1);
+      expect(columnsByName.notes.type).to.equal('TEXT');
+      expect(columnsByName.notes.notnull).to.equal(0);
       expect(columnsByName.created_at.type).to.equal('TEXT');
       expect(columnsByName.created_at.notnull).to.equal(1);
     });
@@ -180,7 +198,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     });
   });
 
-  it('generates and saves a password from the UI and verifies the exact row in SQLite via MCP', () => {
+  it('generates and saves a password without notes, verifies NULL in SQLite via MCP, and displays "Nessuna nota" in detail', () => {
     cy.setLength(20);
     cy.toggleCheckbox('Includi Numeri', true);
     cy.toggleCheckbox('Includi Simboli', true);
@@ -192,7 +210,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
       expect(generatedPassword).to.have.length(20);
       cy.assertDisplayedPassword(generatedPassword);
 
-      // Enter values with outer whitespace to verify trimming on save
+      // Enter values with outer whitespace to verify trimming on save, leaving "Note (opzionale)" empty
       cy.setServiceName('  GitHub  ');
       cy.setUsername('  mario.rossi  ');
       cy.clickSavePassword();
@@ -203,6 +221,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
           serviceName: 'GitHub',
           username: 'mario.rossi',
           password: generatedPassword,
+          notes: null,
         });
 
         expect(saveInterception.response.statusCode).to.equal(201);
@@ -211,6 +230,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
         expect(created.serviceName).to.equal('GitHub');
         expect(created.username).to.equal('mario.rossi');
         expect(created.password).to.equal(generatedPassword);
+        expect(created.notes).to.be.null;
         expect(created.createdAt).to.match(isoUtcPattern);
 
         // Verify confirmation banner in UI
@@ -218,7 +238,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
 
         // Verify persisted record directly in SQLite through the sqlite-db MCP server
         cy.mcpReadQuery(
-          `SELECT id, service_name, username, password, created_at FROM saved_passwords WHERE id = ${Number(
+          `SELECT id, service_name, username, password, notes, created_at FROM saved_passwords WHERE id = ${Number(
             created.id
           )};`
         ).then((dbResult) => {
@@ -228,6 +248,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
           expect(dbRow.service_name).to.equal('GitHub');
           expect(dbRow.username).to.equal('mario.rossi');
           expect(dbRow.password).to.equal(generatedPassword);
+          expect(dbRow.notes).to.be.null;
           expect(dbRow.created_at).to.equal(created.createdAt);
         });
 
@@ -237,6 +258,97 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
 
         cy.mcpReadQuery('SELECT COUNT(*) AS total FROM saved_passwords;').then((countResult) => {
           expect(countResult.rows[0].total).to.equal(1);
+        });
+
+        // Navigate to "Servizi Salvati" and verify "Note" -> "Nessuna nota" in detail view
+        cy.navigateTo('Servizi Salvati');
+        cy.wait('@getSavedPasswordsRequest').its('response.statusCode').should('equal', 200);
+
+        cy.clickSavedService('GitHub', 'mario.rossi');
+        cy.wait('@getSavedPasswordDetailRequest').then((detailInterception) => {
+          expect(detailInterception.response.statusCode).to.equal(200);
+          expect(detailInterception.response.body.notes).to.be.null;
+
+          cy.assertUiTextVisible('Note');
+          cy.assertUiTextVisible('Nessuna nota');
+        });
+      });
+    });
+  });
+
+  it('saves optional notes with outer whitespace trimmed, clears "Note (opzionale)" after saving, and verifies UI detail and SQLite via MCP', () => {
+    const rawNotes = '  Account lavoro con 2FA hardware  ';
+    const expectedNotes = 'Account lavoro con 2FA hardware';
+
+    cy.setLength(18);
+    cy.clickGeneratePassword();
+
+    cy.wait('@generatePasswordRequest').then((genInterception) => {
+      expect(genInterception.response.statusCode).to.equal(200);
+      const generatedPassword = genInterception.response.body.password;
+
+      cy.setServiceName('  GitHub Enterprise  ');
+      cy.setUsername('  mario.rossi@corp.it  ');
+      cy.setNotes(rawNotes);
+      cy.clickSavePassword();
+
+      cy.wait('@savePasswordRequest').then((saveInterception) => {
+        const requestPayload = parseRequestBody(saveInterception.request.body);
+        expect(requestPayload).to.deep.equal({
+          serviceName: 'GitHub Enterprise',
+          username: 'mario.rossi@corp.it',
+          password: generatedPassword,
+          notes: expectedNotes,
+        });
+
+        expect(saveInterception.response.statusCode).to.equal(201);
+        const created = saveInterception.response.body;
+        expect(created.id).to.be.a('number');
+        expect(created.serviceName).to.equal('GitHub Enterprise');
+        expect(created.username).to.equal('mario.rossi@corp.it');
+        expect(created.password).to.equal(generatedPassword);
+        expect(created.notes).to.equal(expectedNotes);
+        expect(created.createdAt).to.match(isoUtcPattern);
+
+        // Verify confirmation message and reset of "Note (opzionale)" (and required inputs)
+        cy.assertUiTextVisible('Password salvata');
+        cy.assertInputFieldValue('Nome Servizio', '');
+        cy.assertInputFieldValue('Username', '');
+        cy.assertInputFieldValue('Note (opzionale)', '');
+
+        // Verify trimmed notes persisted in SQLite via MCP
+        cy.mcpReadQuery(
+          `SELECT id, service_name, username, password, notes, created_at FROM saved_passwords WHERE id = ${Number(
+            created.id
+          )};`
+        ).then((dbResult) => {
+          expect(dbResult.rowCount).to.equal(1);
+          expect(dbResult.rows[0]).to.deep.equal({
+            id: created.id,
+            service_name: 'GitHub Enterprise',
+            username: 'mario.rossi@corp.it',
+            password: generatedPassword,
+            notes: expectedNotes,
+            created_at: created.createdAt,
+          });
+        });
+
+        // Navigate to "Servizi Salvati" and verify notes text under "Note" in detail view
+        cy.navigateTo('Servizi Salvati');
+        cy.wait('@getSavedPasswordsRequest').then((listInterception) => {
+          expect(listInterception.response.statusCode).to.equal(200);
+          expect(listInterception.response.body).to.have.length(1);
+          expect(listInterception.response.body[0].notes).to.equal(expectedNotes);
+        });
+
+        cy.clickSavedService('GitHub Enterprise', 'mario.rossi@corp.it');
+        cy.wait('@getSavedPasswordDetailRequest').then((detailInterception) => {
+          expect(detailInterception.response.statusCode).to.equal(200);
+          expect(detailInterception.response.body.notes).to.equal(expectedNotes);
+
+          cy.assertUiTextVisible('Note');
+          cy.assertUiTextVisible(expectedNotes);
+          cy.assertUiTextNotPresent('Nessuna nota');
         });
       });
     });
@@ -264,11 +376,12 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
         expect(saveInterception.response.statusCode).to.equal(201);
         const created = saveInterception.response.body;
         expect(created.password).to.equal(generatedPassphrase);
+        expect(created.notes).to.be.null;
 
         cy.assertUiTextVisible('Password salvata');
 
         cy.mcpReadQuery(
-          `SELECT id, service_name, username, password, created_at FROM saved_passwords WHERE id = ${Number(
+          `SELECT id, service_name, username, password, notes, created_at FROM saved_passwords WHERE id = ${Number(
             created.id
           )};`
         ).then((dbResult) => {
@@ -278,6 +391,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
             service_name: 'AWS Console',
             username: 'cloud.admin',
             password: generatedPassphrase,
+            notes: null,
             created_at: created.createdAt,
           });
         });
@@ -360,6 +474,8 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
       cy.assertUiTextVisible('Nome Servizio');
       cy.assertUiTextVisible('Username');
       cy.assertUiTextVisible('Password');
+      cy.assertUiTextVisible('Note');
+      cy.assertUiTextVisible('Nessuna nota');
       cy.assertUiTextVisible('Creata il');
       cy.assertUiTextVisible(expectedFormattedDate);
       cy.assertUiTextVisible(maskedPasswordPlaceholder);
@@ -553,6 +669,76 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     });
   });
 
+  it('displays backend 400 validation error when notes exceed 500 characters on create and edit without writing to SQLite', () => {
+    const oversizedNotes = 'N'.repeat(501);
+    const expectedBackendError = 'Notes must not exceed 500 characters.';
+
+    // 1. Trigger 400 Bad Request when creating a service with > 500 chars in "Note (opzionale)"
+    cy.clickGeneratePassword();
+    cy.wait('@generatePasswordRequest').its('response.statusCode').should('equal', 200);
+
+    cy.setServiceName('GitHub');
+    cy.setUsername('mario.rossi');
+    cy.setNotes(oversizedNotes);
+    cy.clickSavePassword();
+
+    cy.wait('@savePasswordRequest').then((interception) => {
+      expect(interception.response.statusCode).to.equal(400);
+      expect(interception.response.body.error).to.equal(expectedBackendError);
+    });
+
+    cy.assertErrorVisible(expectedBackendError);
+
+    cy.mcpReadQuery('SELECT COUNT(*) AS total FROM saved_passwords;').then((result) => {
+      expect(result.rows[0].total).to.equal(0);
+    });
+
+    // 2. Fix notes to a valid value, save, and verify 400 validation on PUT in "Modifica" as well
+    const validNotes = 'Nota iniziale valida';
+    let created;
+
+    cy.setNotes(validNotes);
+    cy.assertErrorNotPresent(expectedBackendError);
+    cy.clickSavePassword();
+
+    cy.wait('@savePasswordRequest').then((saveInterception) => {
+      expect(saveInterception.response.statusCode).to.equal(201);
+      created = saveInterception.response.body;
+      expect(created.notes).to.equal(validNotes);
+
+      cy.navigateTo('Servizi Salvati');
+      cy.wait('@getSavedPasswordsRequest').its('response.statusCode').should('equal', 200);
+
+      cy.clickSavedService('GitHub', 'mario.rossi');
+      cy.wait('@getSavedPasswordDetailRequest').its('response.statusCode').should('equal', 200);
+
+      cy.clickButtonByExactLabel('Modifica');
+      cy.assertInputFieldValue('Note (opzionale)', validNotes);
+
+      cy.setNotes('M'.repeat(501));
+      cy.clickButtonByExactLabel('Salva modifiche');
+
+      cy.wait('@updateSavedPasswordRequest').then((updateInterception) => {
+        expect(updateInterception.request.url).to.match(
+          new RegExp(`/saved-passwords/${created.id}$`)
+        );
+        expect(updateInterception.response.statusCode).to.equal(400);
+        expect(updateInterception.response.body.error).to.equal(expectedBackendError);
+      });
+
+      cy.assertErrorVisible(expectedBackendError);
+      cy.assertUiTextVisible('Salva modifiche');
+
+      // Verify existing SQLite row was not modified
+      cy.mcpReadQuery(`SELECT notes FROM saved_passwords WHERE id = ${Number(created.id)};`).then(
+        (dbResult) => {
+          expect(dbResult.rowCount).to.equal(1);
+          expect(dbResult.rows[0].notes).to.equal(validNotes);
+        }
+      );
+    });
+  });
+
   it('filters saved services by service name and username (case-insensitive partial match), opens detail, and resets with "Pulisci ricerca"', () => {
     let githubSaved;
     let gitlabSaved;
@@ -625,6 +811,8 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
       cy.assertUiTextVisible('Nome Servizio');
       cy.assertUiTextVisible('Username');
       cy.assertUiTextVisible('Password');
+      cy.assertUiTextVisible('Note');
+      cy.assertUiTextVisible('Nessuna nota');
       cy.assertUiTextVisible('Creata il');
       cy.assertUiTextVisible(maskedPasswordPlaceholder);
       cy.assertUiTextNotPresent(gitlabSaved.password);
@@ -648,6 +836,91 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
     cy.assertUiTextVisible('mario.rossi');
     cy.assertUiTextVisible('GitLab');
     cy.assertUiTextVisible('anna.bianchi');
+  });
+
+  it('filters saved services by partial case-insensitive match on notes via "Cerca servizio"', () => {
+    let githubSaved;
+    let netflixSaved;
+
+    // 1. Save two services with distinct notes containing tokens absent from serviceName and username
+    saveServiceViaUi('GitHub', 'mario.rossi', {
+      notes: 'Account lavoro team piattaforma',
+      onSaved: (created) => {
+        githubSaved = created;
+      },
+    });
+    saveServiceViaUi('Netflix', 'famiglia.rossi', {
+      notes: 'Abbonamento streaming salotto',
+      onSaved: (created) => {
+        netflixSaved = created;
+      },
+    });
+
+    // 2. Navigate to "Servizi Salvati" and verify both services load
+    cy.navigateTo('Servizi Salvati');
+    cy.wait('@getSavedPasswordsRequest').then((interception) => {
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.have.length(2);
+    });
+
+    // 3. Search by text present only in GitHub's notes (uppercase to verify case-insensitivity)
+    interceptSavedPasswordsSearch('PIATTAFORMA', 'searchByNotesRequest');
+    cy.setSearchQuery('PIATTAFORMA');
+
+    cy.wait('@searchByNotesRequest').then((interception) => {
+      expect(new URL(interception.request.url).searchParams.get('search')).to.equal('PIATTAFORMA');
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.have.length(1);
+      expect(interception.response.body[0].id).to.equal(githubSaved.id);
+      expect(interception.response.body[0].notes).to.equal('Account lavoro team piattaforma');
+    });
+
+    cy.assertUiTextVisible('Pulisci ricerca');
+    cy.assertUiTextVisible('GitHub');
+    cy.assertUiTextVisible('mario.rossi');
+    cy.assertUiTextNotPresent('Netflix');
+    cy.assertUiTextNotPresent('famiglia.rossi');
+
+    // 4. Open detail of matched service and verify the notes text is displayed under "Note"
+    cy.clickSavedService('GitHub', 'mario.rossi');
+    cy.wait('@getSavedPasswordDetailRequest').then((detailInterception) => {
+      expect(detailInterception.response.statusCode).to.equal(200);
+      expect(detailInterception.response.body.notes).to.equal('Account lavoro team piattaforma');
+
+      cy.assertUiTextVisible('Note');
+      cy.assertUiTextVisible('Account lavoro team piattaforma');
+      cy.assertUiTextNotPresent('Nessuna nota');
+    });
+
+    // 5. Search by text present only in Netflix's notes
+    interceptSavedPasswordsSearch('streaming', 'searchBySecondNotesRequest');
+    cy.setSearchQuery('streaming');
+
+    cy.wait('@searchBySecondNotesRequest').then((interception) => {
+      expect(new URL(interception.request.url).searchParams.get('search')).to.equal('streaming');
+      expect(interception.response.statusCode).to.equal(200);
+      expect(interception.response.body).to.have.length(1);
+      expect(interception.response.body[0].id).to.equal(netflixSaved.id);
+      expect(interception.response.body[0].notes).to.equal('Abbonamento streaming salotto');
+    });
+
+    cy.assertUiTextVisible('Netflix');
+    cy.assertUiTextVisible('famiglia.rossi');
+    cy.assertUiTextNotPresent('GitHub');
+
+    // 6. Reset search via "Pulisci ricerca" and verify both services reappear
+    cy.intercept('GET', /\/saved-passwords$/).as('clearNotesSearchRequest');
+    cy.clickClearSearch();
+
+    cy.wait('@clearNotesSearchRequest').then((clearInterception) => {
+      expect(new URL(clearInterception.request.url).search).to.equal('');
+      expect(clearInterception.response.statusCode).to.equal(200);
+      expect(clearInterception.response.body).to.have.length(2);
+    });
+
+    cy.assertUiTextNotPresent('Pulisci ricerca');
+    cy.assertUiTextVisible('GitHub');
+    cy.assertUiTextVisible('Netflix');
   });
 
   it('shows "Nessun risultato trovato" for unmatched queries and properly escapes SQL LIKE wildcards (% and _)', () => {
@@ -802,7 +1075,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
       cy.assertUiTextVisible('Modifica');
       cy.assertUiTextVisible('Elimina');
 
-      // 3. Enter edit mode and verify all three fields are pre-filled with current service values
+      // 3. Enter edit mode and verify all fields are pre-filled with current service values
       cy.clickButtonByExactLabel('Modifica');
       cy.assertUiTextVisible('Salva modifiche');
       cy.assertUiTextVisible('Annulla');
@@ -810,6 +1083,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
       cy.assertInputFieldValue('Nome Servizio', originalSaved.serviceName);
       cy.assertInputFieldValue('Username', originalSaved.username);
       cy.assertInputFieldValue('Password', originalSaved.password);
+      cy.assertInputFieldValue('Note (opzionale)', '');
 
       // 4. Test client-side validation when clearing required fields
       cy.setServiceName('');
@@ -832,7 +1106,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
 
       // Verify no update was persisted to SQLite while validation failed
       cy.mcpReadQuery(
-        `SELECT id, service_name, username, password, created_at FROM saved_passwords WHERE id = ${Number(
+        `SELECT id, service_name, username, password, notes, created_at FROM saved_passwords WHERE id = ${Number(
           originalSaved.id
         )};`
       ).then((dbResult) => {
@@ -842,6 +1116,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
           service_name: originalSaved.serviceName,
           username: originalSaved.username,
           password: originalSaved.password,
+          notes: null,
           created_at: originalSaved.createdAt,
         });
       });
@@ -872,6 +1147,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
       cy.assertInputFieldValue('Nome Servizio', originalSaved.serviceName);
       cy.assertInputFieldValue('Username', originalSaved.username);
       cy.assertInputFieldValue('Password', originalSaved.password);
+      cy.assertInputFieldValue('Note (opzionale)', '');
 
       // Include outer whitespace on service name and username to verify trimming on PUT
       cy.setServiceName(`  ${updatedServiceName}  `);
@@ -889,6 +1165,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
           serviceName: updatedServiceName,
           username: updatedUsername,
           password: updatedPassword,
+          notes: null,
         });
 
         expect(updateInterception.response.statusCode).to.equal(200);
@@ -897,6 +1174,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
           serviceName: updatedServiceName,
           username: updatedUsername,
           password: updatedPassword,
+          notes: null,
           createdAt: originalSaved.createdAt,
         });
 
@@ -908,6 +1186,8 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
         cy.assertUiTextVisible(updatedUsername);
         cy.assertUiTextNotPresent(originalSaved.serviceName);
         cy.assertUiTextNotPresent(originalSaved.username);
+        cy.assertUiTextVisible('Note');
+        cy.assertUiTextVisible('Nessuna nota');
         cy.assertUiTextVisible(formatExpectedLocalDate(originalSaved.createdAt));
 
         // Password remains masked until "Mostra password" is clicked
@@ -919,7 +1199,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
 
         // 8. Verify updated row and preserved created_at in SQLite via sqlite-db MCP
         cy.mcpReadQuery(
-          `SELECT id, service_name, username, password, created_at FROM saved_passwords WHERE id = ${Number(
+          `SELECT id, service_name, username, password, notes, created_at FROM saved_passwords WHERE id = ${Number(
             originalSaved.id
           )};`
         ).then((dbResult) => {
@@ -929,7 +1209,130 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
             service_name: updatedServiceName,
             username: updatedUsername,
             password: updatedPassword,
+            notes: null,
             created_at: originalSaved.createdAt,
+          });
+        });
+      });
+    });
+  });
+
+  it('adds, updates, and clears optional notes via "Modifica" with pre-filled values, UI feedback, and SQLite MCP verification', () => {
+    const initialAddedNotes = 'Account produzione';
+    const updatedNotes = 'Account produzione con chiave di backup';
+    let originalSaved;
+
+    // 1. Save a service without notes and open its detail view in "Servizi Salvati"
+    saveServiceViaUi('GitHub', 'mario.rossi', (created) => {
+      originalSaved = created;
+      expect(created.notes).to.be.null;
+    });
+
+    cy.navigateTo('Servizi Salvati');
+    cy.wait('@getSavedPasswordsRequest').its('response.statusCode').should('equal', 200);
+
+    cy.clickSavedService('GitHub', 'mario.rossi');
+    cy.wait('@getSavedPasswordDetailRequest').then((detailInterception) => {
+      expect(detailInterception.response.statusCode).to.equal(200);
+      expect(detailInterception.response.body.notes).to.be.null;
+
+      cy.assertUiTextVisible('Note');
+      cy.assertUiTextVisible('Nessuna nota');
+
+      // 2. Enter "Modifica", confirm "Note (opzionale)" is empty when notes is null, and add notes
+      cy.clickButtonByExactLabel('Modifica');
+      cy.assertInputFieldValue('Note (opzionale)', '');
+
+      cy.setNotes(`  ${initialAddedNotes}  `);
+      cy.clickButtonByExactLabel('Salva modifiche');
+
+      cy.wait('@updateSavedPasswordRequest').then((addNotesInterception) => {
+        expect(addNotesInterception.request.url).to.match(
+          new RegExp(`/saved-passwords/${originalSaved.id}$`)
+        );
+        const addPayload = parseRequestBody(addNotesInterception.request.body);
+        expect(addPayload.notes).to.equal(initialAddedNotes);
+
+        expect(addNotesInterception.response.statusCode).to.equal(200);
+        expect(addNotesInterception.response.body).to.deep.equal({
+          id: originalSaved.id,
+          serviceName: originalSaved.serviceName,
+          username: originalSaved.username,
+          password: originalSaved.password,
+          notes: initialAddedNotes,
+          createdAt: originalSaved.createdAt,
+        });
+
+        cy.assertUiTextVisible('Servizio aggiornato');
+        cy.assertUiTextVisible('Note');
+        cy.assertUiTextVisible(initialAddedNotes);
+        cy.assertUiTextNotPresent('Nessuna nota');
+
+        cy.mcpReadQuery(
+          `SELECT notes FROM saved_passwords WHERE id = ${Number(originalSaved.id)};`
+        ).then((dbResult) => {
+          expect(dbResult.rowCount).to.equal(1);
+          expect(dbResult.rows[0].notes).to.equal(initialAddedNotes);
+        });
+
+        // 3. Re-enter "Modifica", confirm "Note (opzionale)" is pre-filled, verify "Annulla", then update notes
+        cy.clickButtonByExactLabel('Modifica');
+        cy.assertInputFieldValue('Note (opzionale)', initialAddedNotes);
+
+        cy.setNotes('Nota temporanea annullata');
+        cy.clickButtonByExactLabel('Annulla');
+        cy.assertUiTextVisible(initialAddedNotes);
+        cy.assertUiTextNotPresent('Nota temporanea annullata');
+
+        cy.clickButtonByExactLabel('Modifica');
+        cy.assertInputFieldValue('Note (opzionale)', initialAddedNotes);
+
+        cy.setNotes(`  ${updatedNotes}  `);
+        cy.clickButtonByExactLabel('Salva modifiche');
+
+        cy.wait('@updateSavedPasswordRequest').then((updateNotesInterception) => {
+          const updatePayload = parseRequestBody(updateNotesInterception.request.body);
+          expect(updatePayload.notes).to.equal(updatedNotes);
+
+          expect(updateNotesInterception.response.statusCode).to.equal(200);
+          expect(updateNotesInterception.response.body.notes).to.equal(updatedNotes);
+
+          cy.assertUiTextVisible('Servizio aggiornato');
+          cy.assertUiTextVisible(updatedNotes);
+          cy.assertUiTextNotPresent('Nessuna nota');
+
+          cy.mcpReadQuery(
+            `SELECT notes FROM saved_passwords WHERE id = ${Number(originalSaved.id)};`
+          ).then((dbResult) => {
+            expect(dbResult.rowCount).to.equal(1);
+            expect(dbResult.rows[0].notes).to.equal(updatedNotes);
+          });
+
+          // 4. Re-enter "Modifica", clear "Note (opzionale)", and save to reset notes to null
+          cy.clickButtonByExactLabel('Modifica');
+          cy.assertInputFieldValue('Note (opzionale)', updatedNotes);
+
+          cy.setNotes('');
+          cy.clickButtonByExactLabel('Salva modifiche');
+
+          cy.wait('@updateSavedPasswordRequest').then((clearNotesInterception) => {
+            const clearPayload = parseRequestBody(clearNotesInterception.request.body);
+            expect(clearPayload.notes).to.be.null;
+
+            expect(clearNotesInterception.response.statusCode).to.equal(200);
+            expect(clearNotesInterception.response.body.notes).to.be.null;
+
+            cy.assertUiTextVisible('Servizio aggiornato');
+            cy.assertUiTextVisible('Note');
+            cy.assertUiTextVisible('Nessuna nota');
+            cy.assertUiTextNotPresent(updatedNotes);
+
+            cy.mcpReadQuery(
+              `SELECT notes FROM saved_passwords WHERE id = ${Number(originalSaved.id)};`
+            ).then((dbResult) => {
+              expect(dbResult.rowCount).to.equal(1);
+              expect(dbResult.rows[0].notes).to.be.null;
+            });
           });
         });
       });
@@ -973,7 +1376,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
 
       // Verify original row in SQLite remains untouched
       cy.mcpReadQuery(
-        `SELECT service_name, username, password, created_at FROM saved_passwords WHERE id = ${Number(
+        `SELECT service_name, username, password, notes, created_at FROM saved_passwords WHERE id = ${Number(
           originalSaved.id
         )};`
       ).then((dbResult) => {
@@ -982,6 +1385,7 @@ describe('Saved Passwords UI E2E and SQLite MCP Verification Tests', () => {
           service_name: originalSaved.serviceName,
           username: originalSaved.username,
           password: originalSaved.password,
+          notes: null,
           created_at: originalSaved.createdAt,
         });
       });

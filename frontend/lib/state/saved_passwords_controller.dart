@@ -76,6 +76,7 @@ class SavedPasswordsController extends ChangeNotifier {
     required String serviceName,
     required String username,
     required String password,
+    String? notes,
   }) async {
     if (_isSaving) {
       return false;
@@ -84,6 +85,7 @@ class SavedPasswordsController extends ChangeNotifier {
     final trimmedServiceName = serviceName.trim();
     final trimmedUsername = username.trim();
     final trimmedPassword = password.trim();
+    final normalizedNotes = normalizeNotes(notes);
 
     if (trimmedServiceName.isEmpty || trimmedUsername.isEmpty) {
       _saveErrorMessage = AppStrings.saveValidationError;
@@ -110,6 +112,7 @@ class SavedPasswordsController extends ChangeNotifier {
           serviceName: trimmedServiceName,
           username: trimmedUsername,
           password: password,
+          notes: normalizedNotes,
         ),
       );
       if (!hasActiveSearch || _matchesActiveSearch(saved)) {
@@ -284,6 +287,7 @@ class SavedPasswordsController extends ChangeNotifier {
     required String serviceName,
     required String username,
     required String password,
+    String? notes,
   }) async {
     final detail = _selectedDetail;
     if (_isUpdating || !_isEditingSelected || detail == null) {
@@ -293,6 +297,7 @@ class SavedPasswordsController extends ChangeNotifier {
     final trimmedServiceName = serviceName.trim();
     final trimmedUsername = username.trim();
     final trimmedPassword = password.trim();
+    final normalizedNotes = normalizeNotes(notes);
 
     if (trimmedServiceName.isEmpty ||
         trimmedUsername.isEmpty ||
@@ -313,6 +318,7 @@ class SavedPasswordsController extends ChangeNotifier {
         serviceName: trimmedServiceName,
         username: trimmedUsername,
         password: password,
+        notes: normalizedNotes,
       );
       _items = _items
           .map((item) => item.id == updated.id ? updated : item)
@@ -386,7 +392,8 @@ class SavedPasswordsController extends ChangeNotifier {
       return true;
     }
     return item.serviceName.toLowerCase().contains(normalizedQuery) ||
-        item.username.toLowerCase().contains(normalizedQuery);
+        item.username.toLowerCase().contains(normalizedQuery) ||
+        (item.notes?.toLowerCase().contains(normalizedQuery) ?? false);
   }
 
   void _resetSelection() {

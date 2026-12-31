@@ -10,6 +10,7 @@ class SavePasswordSection extends StatelessWidget {
   const SavePasswordSection({
     required this.serviceNameController,
     required this.usernameController,
+    required this.notesController,
     required this.isSaving,
     required this.errorMessage,
     required this.successMessage,
@@ -20,6 +21,7 @@ class SavePasswordSection extends StatelessWidget {
 
   final TextEditingController serviceNameController;
   final TextEditingController usernameController;
+  final TextEditingController notesController;
   final bool isSaving;
   final String? errorMessage;
   final String? successMessage;
@@ -44,13 +46,27 @@ class SavePasswordSection extends StatelessWidget {
 
     final usernameField = TextField(
       controller: usernameController,
-      textInputAction: TextInputAction.done,
+      textInputAction: TextInputAction.next,
       onChanged: (_) => onInputChanged(),
-      onSubmitted: (_) => onSave(),
       decoration: const InputDecoration(
         labelText: AppStrings.usernameLabel,
         hintText: AppStrings.usernameHint,
         prefixIcon: Icon(Icons.person_outline_rounded),
+      ),
+    );
+
+    final notesField = TextField(
+      controller: notesController,
+      keyboardType: TextInputType.multiline,
+      minLines: 2,
+      maxLines: 4,
+      textInputAction: TextInputAction.newline,
+      onChanged: (_) => onInputChanged(),
+      decoration: const InputDecoration(
+        labelText: AppStrings.notesOptionalLabel,
+        hintText: AppStrings.notesHint,
+        prefixIcon: Icon(Icons.notes_rounded),
+        alignLabelWithHint: true,
       ),
     );
 
@@ -98,6 +114,8 @@ class SavePasswordSection extends StatelessWidget {
             );
           },
         ),
+        const SizedBox(height: 12),
+        notesField,
         if (errorMessage != null) ...[
           const SizedBox(height: 12),
           ErrorBanner(message: errorMessage!),

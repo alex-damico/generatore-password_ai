@@ -5,7 +5,7 @@ Riferimento operativo letto on-demand dal coordinatore quando delega i lavori ai
 ## Prompt di delega -> `backend`
 
 Includi sempre nel prompt:
-- Riepilogo del requisito e riferimento esatto alle sezioni aggiornate di `AGENTS.md`.
+- Riepilogo del requisito e riferimento esatto alle sezioni aggiornate di `docs/contract.md` (più le convenzioni locali in `backend/AGENTS.md`).
 - Vincolo di perimetro: modificare solo `/backend`.
 - Richiesta esplicita di:
   - persistenza tramite Entity Framework Core (`PasswordsDbContext` / LINQ parametrizzato o `EF.Functions.Like` con escaping wildcard, evitando SQL raw non parametrizzato);
@@ -16,7 +16,7 @@ Includi sempre nel prompt:
 ## Prompt di delega -> `frontend`
 
 Includi sempre nel prompt:
-- Riepilogo del requisito, payload API e **tutte le stringhe UI italiane esatte** da `AGENTS.md`.
+- Riepilogo del requisito, payload API e **tutte le stringhe UI italiane esatte** da `docs/contract.md` (più le convenzioni locali in `frontend/AGENTS.md`).
 - Vincolo di perimetro: modificare solo `/frontend`.
 - Richiesta esplicita di:
   - usare `fvm` per i comandi Flutter/Dart se installato nel `PATH`, altrimenti `flutter`/`dart` direttamente;
@@ -27,7 +27,7 @@ Includi sempre nel prompt:
 ## Prompt di delega -> `test`
 
 Includi sempre nel prompt:
-- Riepilogo dei nuovi flussi UI e delle etichette italiane esatte da `AGENTS.md`.
+- Riepilogo dei nuovi flussi UI e delle etichette italiane esatte da `docs/contract.md` (più le convenzioni locali in `tests/AGENTS.md`).
 - Vincolo di perimetro: modificare solo `/tests`.
 - Richiesta esplicita di:
   - testare tramite interazione reale nel browser (non suite di soli test API diretti);

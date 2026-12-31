@@ -38,14 +38,14 @@ Cypress.Commands.add('selectMode', (modeLabel) => {
 });
 
 /**
- * Finds a Flutter Web text input field by its Italian label, matching both populated
- * state (aria-label="Label") and empty state where Flutter appends the hint text
- * (aria-label="Label\nHint").
- * @param {string} label - e.g. "Lunghezza", "Numero di Parole", "Separatore"
+ * Finds a Flutter Web text input or multiline textarea field by its Italian label,
+ * matching both populated state (aria-label="Label") and empty state where Flutter
+ * appends the hint text (aria-label="Label\nHint").
+ * @param {string} label - e.g. "Lunghezza", "Numero di Parole", "Separatore", "Note (opzionale)"
  */
 Cypress.Commands.add('getInputField', (label) => {
   return cy
-    .get('flt-semantics-host input', { timeout: 10000 })
+    .get('flt-semantics-host input, flt-semantics-host textarea', { timeout: 10000 })
     .filter((_, el) => {
       const ariaLabel = el.getAttribute('aria-label') || '';
       return ariaLabel === label || ariaLabel.startsWith(`${label}\n`);
@@ -54,13 +54,14 @@ Cypress.Commands.add('getInputField', (label) => {
 });
 
 /**
- * Sets a text input field identified by its Italian aria-label.
- * Handles empty strings safely (e.g. empty passphrase separator) and preserves
- * the element reference across focus/clear when Flutter updates aria-label.
- * @param {string} label - e.g. "Lunghezza", "Numero di Parole", "Separatore"
+ * Sets a text input or textarea field identified by its Italian aria-label.
+ * Handles empty strings safely (e.g. empty passphrase separator or clearing optional notes)
+ * and preserves the element reference across focus/clear when Flutter updates aria-label.
+ * @param {string} label - e.g. "Lunghezza", "Numero di Parole", "Separatore", "Note (opzionale)"
  * @param {number|string} value
+ * @param {{ delay?: number }} [options]
  */
-Cypress.Commands.add('setInputField', (label, value) => {
+Cypress.Commands.add('setInputField', (label, value, options = {}) => {
   const stringValue = String(value);
 
   cy.getInputField(label)
@@ -69,10 +70,14 @@ Cypress.Commands.add('setInputField', (label, value) => {
       cy.wrap($input).click({ force: true }).clear({ force: true });
 
       if (stringValue.length > 0) {
-        cy.wrap($input).type(stringValue, {
+        const typeOptions = {
           parseSpecialCharSequences: false,
           force: true,
-        });
+        };
+        if (typeof options.delay === 'number') {
+          typeOptions.delay = options.delay;
+        }
+        cy.wrap($input).type(stringValue, typeOptions);
       }
 
       cy.wrap($input)
@@ -209,9 +214,18 @@ Cypress.Commands.add('setEditPassword', (password) => {
 });
 
 /**
- * Focuses a Flutter Web semantic text input field so Flutter hydrates its DOM value,
+ * Sets the optional notes field ("Note (opzionale)") in either the Generator save form
+ * or the Saved Services edit form.
+ * @param {string} notes
+ */
+Cypress.Commands.add('setNotes', (notes) => {
+  cy.setInputField('Note (opzionale)', notes, { delay: 0 });
+});
+
+/**
+ * Focuses a Flutter Web semantic text input or textarea field so Flutter hydrates its DOM value,
  * then asserts that the current value matches expectedValue.
- * @param {string} label - e.g. "Nome Servizio", "Username", "Password"
+ * @param {string} label - e.g. "Nome Servizio", "Username", "Password", "Note (opzionale)"
  * @param {string|number} expectedValue
  */
 Cypress.Commands.add('assertInputFieldValue', (label, expectedValue) => {

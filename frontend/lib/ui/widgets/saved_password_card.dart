@@ -45,7 +45,12 @@ class SavedPasswordCard extends StatelessWidget {
   final VoidCallback onCopyPassword;
   final VoidCallback onStartEdit;
   final VoidCallback onEditInputChanged;
-  final void Function(String serviceName, String username, String password)
+  final void Function(
+    String serviceName,
+    String username,
+    String password,
+    String notes,
+  )
   onSaveEdit;
   final VoidCallback onCancelEdit;
   final VoidCallback onDelete;
@@ -193,6 +198,8 @@ class SavedPasswordCard extends StatelessWidget {
       );
     }
 
+    final resolvedNotes = normalizeNotes(resolved.notes);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -212,6 +219,12 @@ class SavedPasswordCard extends StatelessWidget {
               ? resolved.password
               : AppStrings.maskedPasswordPlaceholder,
           monospace: isPasswordVisible,
+        ),
+        const SizedBox(height: 10),
+        _DetailFieldRow(
+          label: AppStrings.notesLabel,
+          value: resolvedNotes ?? AppStrings.noNotesPlaceholder,
+          muted: resolvedNotes == null,
         ),
         const SizedBox(height: 10),
         _DetailFieldRow(
@@ -287,7 +300,12 @@ class _SavedPasswordEditForm extends StatefulWidget {
   final bool isUpdating;
   final String? errorMessage;
   final VoidCallback onInputChanged;
-  final void Function(String serviceName, String username, String password)
+  final void Function(
+    String serviceName,
+    String username,
+    String password,
+    String notes,
+  )
   onSave;
   final VoidCallback onCancel;
 
@@ -299,6 +317,7 @@ class _SavedPasswordEditFormState extends State<_SavedPasswordEditForm> {
   late final TextEditingController _serviceNameController;
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
+  late final TextEditingController _notesController;
 
   @override
   void initState() {
@@ -312,6 +331,9 @@ class _SavedPasswordEditFormState extends State<_SavedPasswordEditForm> {
     _passwordController = TextEditingController(
       text: widget.initialItem.password,
     );
+    _notesController = TextEditingController(
+      text: widget.initialItem.notes ?? '',
+    );
   }
 
   @override
@@ -319,6 +341,7 @@ class _SavedPasswordEditFormState extends State<_SavedPasswordEditForm> {
     _serviceNameController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
+    _notesController.dispose();
     super.dispose();
   }
 
@@ -330,6 +353,7 @@ class _SavedPasswordEditFormState extends State<_SavedPasswordEditForm> {
       _serviceNameController.text,
       _usernameController.text,
       _passwordController.text,
+      _notesController.text,
     );
   }
 
@@ -365,13 +389,27 @@ class _SavedPasswordEditFormState extends State<_SavedPasswordEditForm> {
         TextField(
           controller: _passwordController,
           enabled: !widget.isUpdating,
-          textInputAction: TextInputAction.done,
+          textInputAction: TextInputAction.next,
           style: const TextStyle(fontFamily: 'monospace'),
           onChanged: (_) => widget.onInputChanged(),
-          onSubmitted: (_) => _submit(),
           decoration: const InputDecoration(
             labelText: AppStrings.passwordFieldLabel,
             prefixIcon: Icon(Icons.key_outlined),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _notesController,
+          enabled: !widget.isUpdating,
+          keyboardType: TextInputType.multiline,
+          minLines: 2,
+          maxLines: 4,
+          textInputAction: TextInputAction.newline,
+          onChanged: (_) => widget.onInputChanged(),
+          decoration: const InputDecoration(
+            labelText: AppStrings.notesOptionalLabel,
+            prefixIcon: Icon(Icons.notes_rounded),
+            alignLabelWithHint: true,
           ),
         ),
         if (widget.errorMessage != null) ...[
@@ -414,11 +452,13 @@ class _DetailFieldRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.monospace = false,
+    this.muted = false,
   });
 
   final String label;
   final String value;
   final bool monospace;
+  final bool muted;
 
   @override
   Widget build(BuildContext context) {
@@ -448,9 +488,10 @@ class _DetailFieldRow extends StatelessWidget {
               value,
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w500,
+                fontWeight: muted ? FontWeight.w400 : FontWeight.w500,
+                fontStyle: muted ? FontStyle.italic : FontStyle.normal,
                 fontFamily: monospace ? 'monospace' : null,
-                color: colors.textPrimary,
+                color: muted ? colors.textSecondary : colors.textPrimary,
               ),
             ),
           ),

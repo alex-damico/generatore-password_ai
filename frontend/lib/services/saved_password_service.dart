@@ -20,6 +20,7 @@ abstract interface class SavedPasswordService {
     required String serviceName,
     required String username,
     required String password,
+    String? notes,
   });
 
   Future<void> delete(int id);
@@ -117,11 +118,13 @@ class HttpSavedPasswordService implements SavedPasswordService {
     required String serviceName,
     required String username,
     required String password,
+    String? notes,
   }) async {
     final payload = SavePasswordRequest(
       serviceName: serviceName,
       username: username,
       password: password,
+      notes: notes,
     );
     final response = await _send(
       () => _client.put(
